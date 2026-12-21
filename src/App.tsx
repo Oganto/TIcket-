@@ -7,6 +7,7 @@ import {
   NotFoundPage, OrderLookupPage, PrivacyPage, TermsPage,
 } from './pages/Public'
 import { LoginPage, RequireRole, SignupPage } from './pages/Auth'
+import { MyTicketsPage } from './pages/Customer'
 
 const SuperAdminPage = lazy(() => import('./pages/SuperAdmin'))
 const AdminDashboardPage = lazy(() => import('./pages/AdminDashboard'))
@@ -32,6 +33,9 @@ export default function App() {
               <Route path="/terms" element={<TermsPage />} />
               <Route path="/privacy" element={<PrivacyPage />} />
               <Route path="/contact" element={<ContactPage />} />
+              <Route path="/my-tickets" element={
+                <RequireRole role="customer"><MyTicketsPage /></RequireRole>
+              } />
               <Route path="/super-admin/*" element={
                 <RequireRole role="super_admin"><SuperAdminPage /></RequireRole>
               } />

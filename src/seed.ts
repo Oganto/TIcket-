@@ -11,7 +11,7 @@ export function seedState(): PlatformState {
       maintenance: false,
       commissionPercent: 0,
       adminRegistrationNote:
-        'Anyone can sign up as an organiser. The Super Admin manages the platform and can suspend accounts.',
+        'Public sign-up creates a customer account. Organiser accounts are created only by the Super Admin.',
     },
     admins: [
       {
@@ -36,6 +36,11 @@ export function seedState(): PlatformState {
         slug: 'lagos-nights', role: 'admin', status: 'active',
         bio: 'Curated Lagos nightlife, concerts and after-parties.',
         bankName: 'Zenith Bank', bankAccountNumber: '1010101010', bankAccountName: 'LAGOS NIGHTS LTD', password: 'blogger123', createdAt: now,
+      },
+      {
+        id: 'cust-adaeze', username: 'adaeze', email: 'adaeze@example.com', displayName: 'Adaeze Okafor',
+        slug: '', role: 'customer', status: 'active', bio: '',
+        bankName: '', bankAccountNumber: '', bankAccountName: '', password: 'customer123', createdAt: now,
       },
     ],
     events: [
@@ -83,27 +88,27 @@ export function seedState(): PlatformState {
     ],
     orders: [
       {
-        id: 'ord-1', reference: 'TKO-DEMO01', adminId: 'admin-eksu', eventId: 'ev-takeover', categoryId: 'cat-1',
+        id: 'ord-1', reference: 'TKO-DEMO01', adminId: 'admin-eksu', eventId: 'ev-takeover', categoryId: 'cat-1', customerId: 'cust-adaeze',
         customerName: 'Adaeze Okafor', customerEmail: 'adaeze@example.com', customerPhone: '08031234567',
         quantity: 2, unitPrice: 3000, total: 6000, status: 'approved', proofUrl: '', rejectReason: '', createdAt: '2026-12-20T14:20:00',
       },
       {
-        id: 'ord-2', reference: 'TKO-DEMO02', adminId: 'admin-eksu', eventId: 'ev-takeover', categoryId: 'cat-2',
+        id: 'ord-2', reference: 'TKO-DEMO02', adminId: 'admin-eksu', eventId: 'ev-takeover', categoryId: 'cat-2', customerId: null,
         customerName: 'Tunde Bakare', customerEmail: 'tunde@example.com', customerPhone: '08059876543',
         quantity: 1, unitPrice: 10000, total: 10000, status: 'pending', proofUrl: '', rejectReason: '', createdAt: '2026-12-21T09:05:00',
       },
       {
-        id: 'ord-3', reference: 'TKO-DEMO03', adminId: 'admin-campus', eventId: 'ev-rave', categoryId: 'cat-5',
+        id: 'ord-3', reference: 'TKO-DEMO03', adminId: 'admin-campus', eventId: 'ev-rave', categoryId: 'cat-5', customerId: null,
         customerName: 'Funmi Adeyemi', customerEmail: 'funmi@example.com', customerPhone: '07031112222',
         quantity: 3, unitPrice: 2500, total: 7500, status: 'approved', proofUrl: '', rejectReason: '', createdAt: '2026-12-19T18:40:00',
       },
       {
-        id: 'ord-4', reference: 'TKO-DEMO04', adminId: 'admin-lagos', eventId: 'ev-lagos', categoryId: 'cat-8',
+        id: 'ord-4', reference: 'TKO-DEMO04', adminId: 'admin-lagos', eventId: 'ev-lagos', categoryId: 'cat-8', customerId: null,
         customerName: 'Chidi Eze', customerEmail: 'chidi@example.com', customerPhone: '08123334444',
         quantity: 2, unitPrice: 15000, total: 30000, status: 'pending', proofUrl: '', rejectReason: '', createdAt: '2026-12-21T11:15:00',
       },
       {
-        id: 'ord-5', reference: 'TKO-DEMO05', adminId: 'admin-campus', eventId: 'ev-comedy', categoryId: 'cat-7',
+        id: 'ord-5', reference: 'TKO-DEMO05', adminId: 'admin-campus', eventId: 'ev-comedy', categoryId: 'cat-7', customerId: null,
         customerName: 'Bola Ahmed', customerEmail: 'bola@example.com', customerPhone: '09055556666',
         quantity: 2, unitPrice: 2000, total: 4000, status: 'rejected', proofUrl: '', rejectReason: 'Transfer amount did not match the order total.', createdAt: '2026-12-18T10:00:00',
       },

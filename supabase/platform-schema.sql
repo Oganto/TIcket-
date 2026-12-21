@@ -8,8 +8,11 @@
 -- just the UI. The Super Admin (profiles.role = 'super_admin') sees all.
 -- No service-role key is ever used in the frontend.
 --
--- Auth: username-only login via hidden emails, e.g. eksubro@thetakeover.local
--- (same pattern as Campus Anonymous). IMPORTANT: in Supabase Dashboard ->
+-- Auth: CUSTOMERS sign up with real email + password (public sign-up is
+-- always role='customer'). ORGANISERS are created only by the Super Admin
+-- and log in with a username via hidden emails, e.g. eksubro@thetakeover.local.
+-- The Super Admin is promoted by the platform owner himself in SQL.
+-- IMPORTANT: in Supabase Dashboard ->
 -- Authentication -> Providers -> Email, turn OFF "Confirm email", otherwise
 -- the Super Admin's register-then-promote admin creation cannot complete
 -- (there is no service-role key in the browser to create users directly).
@@ -21,7 +24,9 @@ create extension if not exists pgcrypto;
 create table if not exists public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   username text not null unique,
-  role text not null default 'admin' check (role in ('super_admin', 'admin')),
+  email text not null default '',
+  display_name text not null default '',
+  role text not null default 'customer' check (role in ('super_admin', 'admin', 'customer')),
   status text not null default 'active' check (status in ('active', 'suspended')),
   created_at timestamptz not null default now()
 );
@@ -78,6 +83,7 @@ create table if not exists public.orders (
   admin_id uuid not null references public.profiles (id) on delete cascade,
   event_id uuid not null references public.events (id) on delete cascade,
   category_id uuid not null references public.ticket_categories (id) on delete cascade,
+  customer_id uuid references public.profiles (id) on delete set null,
   customer_name text not null,
   customer_email text not null,
   customer_phone text not null default '',
@@ -91,6 +97,7 @@ create table if not exists public.orders (
 );
 create index if not exists orders_admin_idx on public.orders (admin_id, status);
 create index if not exists orders_event_idx on public.orders (event_id);
+create index if not exists orders_customer_idx on public.orders (customer_id, status);
 
 -- Payment record per order (manual bank transfer in v1; ready for
 -- automated providers later — add provider/provider_ref columns then).
@@ -134,7 +141,7 @@ create table if not exists public.platform_settings (
   platform_name text not null default 'The Takeover',
   maintenance boolean not null default false,
   commission_percent numeric(5, 2) not null default 0,
-  admin_registration_note text not null default 'Anyone can sign up as an organiser.',
+  admin_registration_note text not null default 'Public sign-up creates a customer account. Organiser accounts are created only by the Super Admin.',
   updated_at timestamptz not null default now()
 );
 insert into public.platform_settings (id) values (1) on conflict (id) do nothing;
@@ -167,6 +174,7 @@ as $$
   select exists (
     select 1 from public.profiles
     where id = auth.uid() and status = 'active'
+      and role in ('admin', 'super_admin')
   );
 $$;
 
@@ -187,17 +195,19 @@ alter table public.audit_logs enable row level security;
 -- a user may read their own row. Register-then-promote inserts run as the
 -- Super Admin, so insert is super-admin-only.
 drop policy if exists profiles_public_read on public.profiles;
-create policy profiles_public_read on public.profiles for select using (true);
+drop policy if exists profiles_read on public.profiles;
+create policy profiles_read on public.profiles for select
+  using (role <> 'customer' or id = auth.uid() or public.is_super_admin());
 drop policy if exists profiles_super_write on public.profiles;
 create policy profiles_super_write on public.profiles for all
   using (public.is_super_admin()) with check (public.is_super_admin());
 -- Self-signup: a newly registered user may create ONLY their own profile,
--- always as a plain organiser ('admin'), never super_admin. Promotion to
--- super_admin is done by the platform owner in SQL / by an existing
--- super_admin. See supabase/self-signup.sql for existing databases.
+-- always as a CUSTOMER. Organisers are created only by the Super Admin;
+-- super_admin promotion is done by the platform owner in SQL.
+-- See supabase/customer-accounts.sql for existing databases.
 drop policy if exists profiles_self_insert on public.profiles;
 create policy profiles_self_insert on public.profiles for insert
-  with check (id = auth.uid() and role = 'admin' and status = 'active');
+  with check (id = auth.uid() and role = 'customer' and status = 'active');
 
 -- admins: public read (slug, display name, bank details shown at checkout);
 -- an admin edits only their own row; Super Admin manages all.
@@ -205,8 +215,8 @@ drop policy if exists admins_public_read on public.admins;
 create policy admins_public_read on public.admins for select using (true);
 drop policy if exists admins_own_write on public.admins;
 create policy admins_own_write on public.admins for all
-  using (id = auth.uid() and public.is_active_admin() or public.is_super_admin())
-  with check (id = auth.uid() and public.is_active_admin() or public.is_super_admin());
+  using ((id = auth.uid() and public.is_active_admin()) or public.is_super_admin())
+  with check ((id = auth.uid() and public.is_active_admin()) or public.is_super_admin());
 
 -- events: public reads published; owner CRUD own; Super Admin all.
 drop policy if exists events_public_read on public.events;
@@ -244,6 +254,7 @@ drop policy if exists orders_customer_insert on public.orders;
 create policy orders_customer_insert on public.orders for insert
   with check (
     status = 'pending'
+    and customer_id = auth.uid()
     and exists (
       select 1 from public.events e
       where e.id = event_id and e.status = 'published' and e.admin_id = admin_id
@@ -251,7 +262,7 @@ create policy orders_customer_insert on public.orders for insert
   );
 drop policy if exists orders_own_read on public.orders;
 create policy orders_own_read on public.orders for select
-  using (admin_id = auth.uid() or public.is_super_admin());
+  using (customer_id = auth.uid() or admin_id = auth.uid() or public.is_super_admin());
 drop policy if exists orders_own_update on public.orders;
 create policy orders_own_update on public.orders for update
   using (admin_id = auth.uid() or public.is_super_admin())
@@ -269,7 +280,10 @@ create policy payments_customer_insert on public.payments for insert
   );
 drop policy if exists payments_own_read on public.payments;
 create policy payments_own_read on public.payments for select
-  using (admin_id = auth.uid() or public.is_super_admin());
+  using (
+    admin_id = auth.uid() or public.is_super_admin()
+    or exists (select 1 from public.orders o where o.id = order_id and o.customer_id = auth.uid())
+  );
 drop policy if exists payments_own_update on public.payments;
 create policy payments_own_update on public.payments for update
   using (admin_id = auth.uid() or public.is_super_admin())
@@ -281,6 +295,11 @@ drop policy if exists tickets_own_all on public.tickets;
 create policy tickets_own_all on public.tickets for all
   using (admin_id = auth.uid() or public.is_super_admin())
   with check ((admin_id = auth.uid() and public.is_active_admin()) or public.is_super_admin());
+drop policy if exists tickets_customer_read on public.tickets;
+create policy tickets_customer_read on public.tickets for select
+  using (
+    exists (select 1 from public.orders o where o.id = order_id and o.customer_id = auth.uid())
+  );
 
 -- checkins: owner/super only.
 drop policy if exists checkins_own_all on public.checkins;

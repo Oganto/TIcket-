@@ -1,4 +1,4 @@
-export type Role = 'super_admin' | 'admin'
+export type Role = 'super_admin' | 'admin' | 'customer'
 export type AdminStatus = 'active' | 'suspended'
 export type EventStatus = 'draft' | 'published'
 export type OrderStatus = 'pending' | 'approved' | 'rejected'
@@ -55,6 +55,7 @@ export interface Order {
   adminId: string
   eventId: string
   categoryId: string
+  customerId: string | null
   customerName: string
   customerEmail: string
   customerPhone: string
@@ -87,6 +88,7 @@ export interface PlatformSettings {
 }
 
 export interface PlatformState {
+  /** All profiles (super_admin, organiser admins, customers); filter by role. */
   admins: AdminUser[]
   events: EventItem[]
   categories: TicketCategory[]

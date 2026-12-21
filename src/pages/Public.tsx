@@ -299,7 +299,7 @@ export function AdminPage() {
 export function EventPage() {
   const { slug } = useParams()
   const [params] = useSearchParams()
-  const { state, loading, createOrder, uploadImage, toast } = useStore()
+  const { state, loading, createOrder, uploadImage, toast, currentUser } = useStore()
   const navigate = useNavigate()
   const ev = state.events.find((e) => e.slug === slug)
   const cats = useMemo(
@@ -316,6 +316,13 @@ export function EventPage() {
   const [submitting, setSubmitting] = useState(false)
   const [done, setDone] = useState<Order | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  const isCustomer = currentUser?.role === 'customer'
+  useEffect(() => {
+    if (isCustomer && currentUser) {
+      setName((n) => n || currentUser.displayName)
+      setEmail(currentUser.email)
+    }
+  }, [isCustomer, currentUser])
 
   if (loading) return <div className="py-10"><Skeletons count={3} /></div>
   if (!ev || ev.status !== 'published') return <NotFoundPage title="Event not found" body="This event may have ended, been unpublished, or the link is wrong." />
@@ -374,8 +381,8 @@ export function EventPage() {
         </span>
         <h1 className="mt-5 font-extrabold tracking-tight text-white text-4xl">Order received</h1>
         <p className="mt-3 leading-relaxed text-[#a1a1aa]">
-          Your payment proof is with <strong>{admin?.displayName}</strong> for verification.
-          Once approved, your QR ticket{done.quantity > 1 ? 's' : ''} will appear under your order reference.
+          Your payment screenshot is with <strong>{admin?.displayName}</strong> for verification.
+          Once approved, your QR ticket{done.quantity > 1 ? 's' : ''} will be emailed to <strong>{done.customerEmail}</strong> and saved under My Tickets.
         </p>
         <div className="card mt-7 p-6 text-left">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -399,8 +406,8 @@ export function EventPage() {
           </button>
         </div>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <button className="btn btn-primary" onClick={() => navigate(`/order-lookup?ref=${done.reference}&email=${encodeURIComponent(done.customerEmail)}`)}>
-            Track my order
+          <button className="btn btn-primary" onClick={() => navigate('/my-tickets')}>
+            View My Tickets
           </button>
           <Link className="btn btn-ghost" to="/">Browse more events</Link>
         </div>
@@ -476,6 +483,20 @@ export function EventPage() {
             <h2 className="flex items-center gap-2 text-xl font-extrabold"><Ticket className="text-white" aria-hidden /> Buy tickets</h2>
             {!selected ? (
               <p className="mt-3 text-sm text-[#a1a1aa]">Tickets are not on sale for this event yet.</p>
+            ) : !isCustomer ? (
+              <div className="mt-4">
+                <p className="text-sm leading-relaxed text-[#a1a1aa]">
+                  {currentUser
+                    ? 'You are signed in with an organiser account. Sign up or log in as a customer to buy tickets — your QR will be emailed to you and saved under My Tickets.'
+                    : 'Sign up with your email to buy this ticket. You will pay the organiser by bank transfer, upload your screenshot, and get your QR ticket by email once they approve.'}
+                </p>
+                <Link to="/signup" state={{ from: `/event/${ev.slug}` }} className="btn btn-primary mt-5 w-full">Sign up to buy</Link>
+                <Link to="/login" state={{ from: `/event/${ev.slug}` }} className="btn btn-ghost mt-2.5 w-full">Login</Link>
+                <p className="mt-4 flex items-center justify-between rounded-2xl bg-[#1a1a1a] p-4 text-base">
+                  <span className="text-[#a1a1aa]">{selected.name}</span>
+                  <strong className="text-[#0fbf5f]">{ngn(selected.price)}</strong>
+                </p>
+              </div>
             ) : (
               <>
                 <div className="mt-4 flex items-center justify-between rounded-2xl bg-[#1a1a1a] p-4">
@@ -498,7 +519,7 @@ export function EventPage() {
                     <input className="input" value={name} onChange={(e) => setName(e.target.value)} required autoComplete="name" placeholder="Your full name" />
                   </Field>
                   <Field label="Email">
-                    <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" placeholder="you@example.com" />
+                    <input className="input" type="email" value={email} readOnly required autoComplete="email" placeholder="you@example.com" />
                   </Field>
                   <Field label="Phone (WhatsApp)">
                     <input className="input" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} required autoComplete="tel" placeholder="0803 000 0000" />
@@ -531,7 +552,7 @@ export function EventPage() {
                 </div>
 
                 <div className="mt-5">
-                  <span className="label">Payment proof</span>
+                  <span className="label">Payment screenshot</span>
                   <input ref={fileRef} type="file" accept="image/*" className="sr-only" aria-label="Upload payment proof"
                     onChange={(e) => void onProof(e.target.files?.[0])} />
                   {proofUrl ? (
@@ -545,7 +566,7 @@ export function EventPage() {
                   ) : (
                     <button type="button" onClick={() => fileRef.current?.click()}
                       className="flex w-full flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-white/20 bg-[#141414] px-4 py-7 text-sm font-semibold text-[#a1a1aa] transition hover:border-[#0a0a0a] hover:text-white">
-                      <Upload size={22} aria-hidden /> Upload transfer receipt / screenshot
+                      <Upload size={22} aria-hidden /> Upload payment screenshot
                       <span className="text-xs font-normal">Image, up to 5MB</span>
                     </button>
                   )}
@@ -556,7 +577,7 @@ export function EventPage() {
                 </button>
                 <p className="mt-3 text-center text-xs leading-relaxed text-[#a1a1aa]">
                   Your order stays <strong>pending</strong> until {admin?.displayName} verifies the transfer.
-                  Then your QR ticket appears under your order reference.
+                  Then your QR ticket is emailed to you and saved under My Tickets.
                 </p>
               </>
             )}
@@ -713,7 +734,7 @@ export function TermsPage() {
       <h2 className="text-xl font-extrabold">Refunds and changes</h2>
       <p>Refund, postponement and cancellation policies are set by each organiser. Contact the organiser named on your event page first; the platform can help escalate unresolved cases.</p>
       <h2 className="text-xl font-extrabold">Organisers</h2>
-      <p>Organisers create their own accounts and are responsible for accurate event details, correct bank information, timely verification, and honouring approved tickets. Accounts that misuse the platform may be suspended.</p>
+      <p>Organiser accounts are created by the platform Super Admin. Organisers are responsible for accurate event details, correct bank information, timely verification, and honouring approved tickets. Accounts that misuse the platform may be suspended.</p>
     </StaticShell>
   )
 }

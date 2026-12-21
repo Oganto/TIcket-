@@ -29,6 +29,7 @@ in the footer. Reset anytime from Super Admin → Settings → Reset demo data.
 | Event admin (EKSUbro Media, `/eksubro`) | `eksubro` | `blogger123` |
 | Event admin (Campus Vibes NG, `/campus-vibes`) | `campusvibes` | `blogger123` |
 | Event admin (Lagos Nights, `/lagos-nights`) | `lagosnights` | `blogger123` |
+| Customer (Adaeze) | `adaeze@example.com` | `customer123` |
 
 Seeded orders to try: `TKO-DEMO01` / `adaeze@example.com` (approved, 2 QR tickets),
 `TKO-DEMO02` / `tunde@example.com` (pending). Demo ticket `TKT-DEMO-0001` scans valid
@@ -38,10 +39,16 @@ once as EKSUbro, then reports "already used".
 
 **Public** — `/` homepage (events across all admins, search + city/organiser filters),
 `/<admin-slug>` organiser page, `/event/:slug` event page with categories, availability
-and sale windows, purchase flow (category + quantity → customer details → that admin's
-bank transfer instructions → payment-proof upload with preview → pending order with
-reference), `/order-lookup` (reference + email → status and QR tickets after approval),
-`/login`, `/how-it-works`, `/terms`, `/privacy`, `/contact`, 404.
+and sale windows, `/order-lookup` (reference + email → status and QR tickets after
+approval), `/login`, `/signup`, `/how-it-works`, `/terms`, `/privacy`, `/contact`, 404.
+
+**Customers** — public sign-up (`/signup`, name + email + password) always creates a
+**customer** account, never an organiser. Flow: sign up → pick event + ticket category/
+quantity → checkout shows **that organiser's bank account** → pay by transfer → upload
+payment screenshot → order sits **pending** under `/my-tickets` → organiser approves →
+unique QR ticket(s) are **emailed to the customer** and appear under My Tickets
+(downloadable). Organiser accounts are created **only by the Super Admin**; the Super
+Admin is promoted by the platform owner himself in SQL (see schema footer).
 
 **Super Admin** (`/super-admin`) — platform stats (revenue, orders, tickets, admins,
 events), create/edit/suspend/reactivate/delete admins (name, username, email, slug,
@@ -74,10 +81,24 @@ revenue, check-in rate), bank + profile/slug settings.
    yourself, then insert matching `profiles`/`admins` rows (see schema footer).
 4. Create + promote the Super Admin: Authentication → Users → Add user
    `oganto@thetakeover.local` (Auto Confirm), then run the promotion SQL at the
-   bottom of the schema file.
-5. Copy `.env.example` to `.env` and fill `VITE_SUPABASE_URL` +
+   bottom of the schema file. (Or sign up on the site as a customer, then run
+   `update public.profiles set role='super_admin' where email='<your email>';`.)
+   **Existing databases:** run [`supabase/customer-accounts.sql`](supabase/customer-accounts.sql)
+   once — it adds the customer role, order↔customer link and customer RLS.
+   (`supabase/self-signup.sql` is superseded; do not run it.)
+5. **QR email (Resend):** deploy the Edge Function and set its secrets:
+   ```bash
+   supabase functions deploy send-ticket-email
+   supabase secrets set RESEND_API_KEY=<your Resend key> \
+     TICKET_EMAIL_FROM="The Takeover <tickets@thetakeover.fun>"
+   ```
+   Verify the sending domain in Resend first (or omit `TICKET_EMAIL_FROM` to use
+   Resend's onboarding sender for testing). Until this is configured, approval
+   still issues QR tickets — the admin sees an "email not configured" note and
+   the customer gets the QR under My Tickets + order lookup.
+6. Copy `.env.example` to `.env` and fill `VITE_SUPABASE_URL` +
    `VITE_SUPABASE_ANON_KEY` (anon/public key only).
-6. `npm run build` and deploy (below). Sign in as `oganto`, create the 3 blogger
+7. `npm run build` and deploy (below). Sign in as `oganto`, create the 3 blogger
    admins, hand each their username + password, and have them set bank details
    before publishing events.
 
@@ -85,9 +106,11 @@ revenue, check-in rate), bank + profile/slug settings.
 
 - Every admin-owned row carries `admin_id`; RLS enforces `admin_id = auth.uid()`
   for admins and full access for `super_admin`. Frontend filtering is a second layer.
-- Customers never read `orders`/`tickets` directly: anon may only insert a pending
-  order for a published event, and retrieve their own order via the
-  `lookup_order` RPC (reference + email must both match).
+- Customers sign up with real email; RLS forces self-signup profiles to
+  `role='customer'`. A customer reads only their own orders/tickets
+  (`orders.customer_id = auth.uid()`), inserts only pending orders tied to
+  their account, and can also retrieve an order via the `lookup_order` RPC
+  (reference + email must both match). Customer profiles/emails are not public.
 - Public reads are limited to published events/categories and organiser public
   fields (including the bank account shown at checkout).
 - Payment proofs: the schema creates `payment-proofs` as a public bucket so v1
@@ -122,9 +145,12 @@ src/
   components/ui.tsx       header/footer, cards, modal, stats, QR image
   components/orders.tsx   orders table (proof/approve/reject), revenue bars
   pages/Public.tsx        home, organiser, event + checkout, lookup, static
-  pages/Auth.tsx          login + role guards
+  pages/Auth.tsx          customer signup, login + role guards
+  pages/Customer.tsx      My Tickets (orders, QR view/download)
   pages/SuperAdmin.tsx    overview, admins, all events/orders, settings
   pages/AdminDashboard.tsx  organiser dashboard (events, orders, reports…)
   pages/Scanner.tsx       camera QR scanner + manual entry (lazy, zxing)
-supabase/platform-schema.sql
+supabase/platform-schema.sql          fresh-install schema
+supabase/customer-accounts.sql        run once on existing databases
+supabase/functions/send-ticket-email/ QR email Edge Function (Resend)
 ```

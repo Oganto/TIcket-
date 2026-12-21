@@ -1,8 +1,11 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { Eye, EyeOff, Link2, Lock, Mail, ShieldCheck, Ticket, User } from 'lucide-react'
+import { Eye, EyeOff, Lock, Mail, ShieldCheck, Ticket, User } from 'lucide-react'
 import { useStore } from '../store'
 import { Field } from '../components/ui'
+
+export const homeForRole = (role?: string | null) =>
+  role === 'super_admin' ? '/super-admin' : role === 'admin' ? '/dashboard' : '/my-tickets'
 
 export function LoginPage() {
   const { login, currentUser, demo, toast } = useStore()
@@ -15,19 +18,19 @@ export function LoginPage() {
   const [busy, setBusy] = useState(false)
 
   if (currentUser) {
-    return <Navigate to={currentUser.role === 'super_admin' ? '/super-admin' : '/dashboard'} replace />
+    return <Navigate to={homeForRole(currentUser.role)} replace />
   }
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     setBusy(true)
     setError('')
-    const err = await login(username, password)
+    const { error: err, role } = await login(username, password)
     setBusy(false)
     if (err) { setError(err); return }
     toast('Welcome back.')
     const from = (location.state as { from?: string } | null)?.from
-    navigate(from ?? (username.trim().toLowerCase() === 'oganto' ? '/super-admin' : '/dashboard'))
+    navigate(from ?? homeForRole(role))
   }
 
   const fillDemo = (u: string, p: string) => { setUsername(u); setPassword(p); setError('') }
@@ -39,14 +42,14 @@ export function LoginPage() {
           <Ticket size={26} aria-hidden />
         </span>
         <h1 className="mt-4 text-4xl font-extrabold tracking-tight text-white">Login</h1>
-        <p className="mt-2 text-[#a1a1aa]">Sign in with your username. Buying tickets? You don’t need an account — use <Link className="font-bold text-[#0fbf5f] hover:underline" to="/order-lookup">order lookup</Link> for tickets.</p>
+        <p className="mt-2 text-[#a1a1aa]">Customers sign in with email. Organisers use their username.</p>
       </div>
       <form onSubmit={submit} className="card mt-8 space-y-4 p-6">
-        <Field label="Username">
+        <Field label="Email or organiser username">
           <div className="relative">
             <User className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#8b8b93]" size={18} aria-hidden />
             <input className="input !pl-11" value={username} onChange={(e) => setUsername(e.target.value)}
-              autoComplete="username" required placeholder="e.g. eksubro" />
+              autoComplete="username" required placeholder="you@example.com" />
           </div>
         </Field>
         <Field label="Password">
@@ -77,9 +80,10 @@ export function LoginPage() {
             <button className="btn btn-ghost btn-sm" onClick={() => fillDemo('eksubro', 'blogger123')}>EKSUbro</button>
             <button className="btn btn-ghost btn-sm" onClick={() => fillDemo('campusvibes', 'blogger123')}>Campus Vibes</button>
             <button className="btn btn-ghost btn-sm" onClick={() => fillDemo('lagosnights', 'blogger123')}>Lagos Nights</button>
+            <button className="btn btn-ghost btn-sm" onClick={() => fillDemo('adaeze@example.com', 'customer123')}>Customer · Adaeze</button>
           </div>
           <p className="mt-3 text-xs leading-relaxed text-[#a1a1aa]">
-            Demo passwords: Super Admin <code className="font-mono font-bold">takeover123</code>, bloggers <code className="font-mono font-bold">blogger123</code>.
+            Demo passwords: Super Admin <code className="font-mono font-bold">takeover123</code>, bloggers <code className="font-mono font-bold">blogger123</code>, customer <code className="font-mono font-bold">customer123</code>.
             Demo data lives only in this browser.
           </p>
         </div>
@@ -89,39 +93,31 @@ export function LoginPage() {
 }
 
 export function SignupPage() {
-  const { register, currentUser, toast } = useStore()
+  const { registerCustomer, currentUser, toast } = useStore()
   const navigate = useNavigate()
-  const [displayName, setDisplayName] = useState('')
-  const [username, setUsername] = useState('')
+  const location = useLocation()
+  const [name, setName] = useState('')
   const [email, setEmail] = useState('')
-  const [slug, setSlug] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [show, setShow] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
-  if (currentUser) {
-    return <Navigate to={currentUser.role === 'super_admin' ? '/super-admin' : '/dashboard'} replace />
-  }
-
-  const cleanUsername = username.trim().toLowerCase()
-  const publicSlug = (slug.trim() || cleanUsername).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+  if (currentUser) return <Navigate to={homeForRole(currentUser.role)} replace />
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     setError('')
     if (password !== confirmPassword) { setError('Passwords do not match.'); return }
     setBusy(true)
-    const { error: err, ready } = await register({
-      displayName, username: cleanUsername, email, slug: publicSlug, bio: '',
-      bankName: '', bankAccountNumber: '', bankAccountName: '', password,
-    })
+    const { error: err, ready } = await registerCustomer({ name, email, password })
     setBusy(false)
     if (err) { setError(err); return }
     if (ready) {
-      toast('Account created. Welcome to The Takeover.')
-      navigate('/dashboard')
+      toast('Account created. Pick an event and get your tickets.')
+      const from = (location.state as { from?: string } | null)?.from
+      navigate(from ?? '/')
     } else {
       toast('Account created. Log in to continue.')
       navigate('/login')
@@ -135,35 +131,24 @@ export function SignupPage() {
           <Ticket size={26} aria-hidden />
         </span>
         <h1 className="mt-4 text-4xl font-extrabold tracking-tight text-white">Sign up</h1>
-        <p className="mt-2 text-[#a1a1aa]">Create your account to publish events and sell tickets on your own page. Buying tickets? You don’t need an account.</p>
+        <p className="mt-2 text-[#a1a1aa]">
+          Create your customer account to buy tickets. Your QR tickets are emailed to you
+          and saved under My Tickets once the organiser approves your payment.
+        </p>
       </div>
       <form onSubmit={submit} className="card mt-8 space-y-4 p-6">
-        <Field label="Name">
+        <Field label="Full name">
           <div className="relative">
             <User className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#8b8b93]" size={18} aria-hidden />
-            <input className="input !pl-11" value={displayName} onChange={(e) => setDisplayName(e.target.value)}
-              autoComplete="name" required placeholder="e.g. EKSUbro Media" />
+            <input className="input !pl-11" value={name} onChange={(e) => setName(e.target.value)}
+              autoComplete="name" required placeholder="Your full name" />
           </div>
         </Field>
-        <Field label="Username" hint="You will log in with this username.">
-          <div className="relative">
-            <User className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#8b8b93]" size={18} aria-hidden />
-            <input className="input !pl-11" value={username} onChange={(e) => setUsername(e.target.value)}
-              autoComplete="username" required placeholder="e.g. eksubro" />
-          </div>
-        </Field>
-        <Field label="Email">
+        <Field label="Email" hint="Your QR tickets will be sent to this email.">
           <div className="relative">
             <Mail className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#8b8b93]" size={18} aria-hidden />
             <input className="input !pl-11" type="email" value={email} onChange={(e) => setEmail(e.target.value)}
               autoComplete="email" required placeholder="you@example.com" />
-          </div>
-        </Field>
-        <Field label="Public page link (optional)" hint={publicSlug ? `Your events will live at thetakeover.fun/${publicSlug}` : 'Leave blank to use your username.'}>
-          <div className="relative">
-            <Link2 className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#8b8b93]" size={18} aria-hidden />
-            <input className="input !pl-11" value={slug} onChange={(e) => setSlug(e.target.value)}
-              autoComplete="off" placeholder={cleanUsername || 'your-name'} />
           </div>
         </Field>
         <Field label="Password">
@@ -189,12 +174,13 @@ export function SignupPage() {
         <p className="text-center text-sm text-[#a1a1aa]">
           Already have an account? <Link className="font-bold text-[#0fbf5f] hover:underline" to="/login">Login</Link>
         </p>
+        <p className="text-center text-xs text-[#8b8b93]">Organiser accounts are created by the Super Admin — public sign-up is for ticket buyers.</p>
       </form>
     </div>
   )
 }
 
-export function RequireRole({ role, children }: { role: 'super_admin' | 'admin'; children: ReactNode }) {
+export function RequireRole({ role, children }: { role: 'super_admin' | 'admin' | 'customer'; children: ReactNode }) {
   const { currentUser, loading } = useStore()
   const location = useLocation()
   if (loading) {
@@ -205,12 +191,11 @@ export function RequireRole({ role, children }: { role: 'super_admin' | 'admin';
     return (
       <div className="mx-auto max-w-md py-20 text-center">
         <h1 className="text-3xl font-extrabold">Account suspended</h1>
-        <p className="mt-3 text-[#a1a1aa]">Your organiser account has been suspended by the Super Admin. Your public page stays visible, but dashboard access and sales are paused.</p>
+        <p className="mt-3 text-[#a1a1aa]">Your account has been suspended by the Super Admin. Contact the platform team for help.</p>
         <Link to="/" className="btn btn-primary mt-6">Back to events</Link>
       </div>
     )
   }
-  if (role === 'super_admin' && currentUser.role !== 'super_admin') return <Navigate to="/dashboard" replace />
-  if (role === 'admin' && currentUser.role === 'super_admin') return <Navigate to="/super-admin" replace />
+  if (currentUser.role !== role) return <Navigate to={homeForRole(currentUser.role)} replace />
   return <>{children}</>
 }

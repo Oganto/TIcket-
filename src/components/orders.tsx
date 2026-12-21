@@ -17,12 +17,12 @@ export function OrdersTable({ orders, showAdmin = false }: { orders: Order[]; sh
   }
 
   const approve = async (o: Order) => {
-    const ok = await confirm('Approve this order?', `Confirm you received ${ngn(o.total)} from ${o.customerName}. ${o.quantity} unique QR ticket${o.quantity > 1 ? 's' : ''} will be generated immediately.`, 'Approve & issue tickets')
+    const ok = await confirm('Approve this order?', `Confirm you received ${ngn(o.total)} from ${o.customerName}. ${o.quantity} unique QR ticket${o.quantity > 1 ? 's' : ''} will be generated and emailed to ${o.customerEmail}.`, 'Approve & issue tickets')
     if (!ok) return
     setBusyId(o.id)
     try {
-      await approveOrder(o.id)
-      toast(`Order ${o.reference} approved — QR tickets issued.`)
+      const { emailNote } = await approveOrder(o.id)
+      toast(`Order ${o.reference} approved — QR tickets issued. ${emailNote}`)
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Approval failed.', 'error')
     } finally { setBusyId('') }

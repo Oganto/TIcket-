@@ -38,7 +38,7 @@ export function Header() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
-  const dash = currentUser?.role === 'super_admin' ? '/super-admin' : '/dashboard'
+  const dash = currentUser?.role === 'super_admin' ? '/super-admin' : currentUser?.role === 'admin' ? '/dashboard' : '/my-tickets'
   return (
     <header className="sticky top-0 z-40 border-b border-white/10 bg-[#050505]/95 backdrop-blur">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
@@ -55,10 +55,10 @@ export function Header() {
           {currentUser ? (
             <>
               <button className="btn btn-primary btn-sm btn-pill hidden sm:inline-flex" onClick={() => navigate(dash)}>
-                {currentUser.role === 'super_admin' ? <ShieldCheck size={16} aria-hidden /> : <LayoutDashboard size={16} aria-hidden />}
-                Dashboard
+                {currentUser.role === 'super_admin' ? <ShieldCheck size={16} aria-hidden /> : currentUser.role === 'admin' ? <LayoutDashboard size={16} aria-hidden /> : <Ticket size={16} aria-hidden />}
+                {currentUser.role === 'customer' ? 'My Tickets' : 'Dashboard'}
               </button>
-              <button className="icon-btn" aria-label={`Account: ${currentUser.displayName}. Open dashboard`} title={currentUser.displayName}
+              <button className="icon-btn" aria-label={`Account: ${currentUser.displayName}. Open ${currentUser.role === 'customer' ? 'My Tickets' : 'dashboard'}`} title={currentUser.displayName}
                 onClick={() => navigate(dash)}>
                 <span className="text-xs font-extrabold">{initials(currentUser.displayName)}</span>
               </button>
@@ -91,7 +91,7 @@ export function Header() {
               ))}
               {currentUser ? (
                 <>
-                  <Link to={dash} onClick={() => setOpen(false)} className="rounded-xl px-4 py-3.5 text-base font-bold text-white hover:bg-[#141414]">Dashboard</Link>
+                  <Link to={dash} onClick={() => setOpen(false)} className="rounded-xl px-4 py-3.5 text-base font-bold text-white hover:bg-[#141414]">{currentUser.role === 'customer' ? 'My Tickets' : 'Dashboard'}</Link>
                   <button className="rounded-xl px-4 py-3.5 text-left text-base font-bold text-white hover:bg-[#141414]"
                     onClick={async () => { setOpen(false); await logout(); toast('Logged out. See you soon.', 'info'); navigate('/') }}>
                     <span className="flex items-center gap-2"><LogOut size={17} aria-hidden /> Log out</span>

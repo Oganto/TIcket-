@@ -3,12 +3,12 @@ import { createClient } from '@supabase/supabase-js'
 import { supabase, supabaseEnabled, internalEmail } from './supabase'
 import { seedState } from './seed'
 import type {
-  AdminStatus, AdminUser, CheckInResult, EventItem, Order, PlatformSettings,
+  AdminStatus, AdminUser, CheckInResult, EventItem, Order, PlatformSettings, Role,
   PlatformState, Ticket, TicketCategory,
 } from './types'
 import { RESERVED_SLUGS, fileToDataUrl, orderReference, slugify, ticketCode, uid } from './utils'
 
-const LS_KEY = 'thetakeover-platform-v1'
+const LS_KEY = 'thetakeover-platform-v2'
 
 export interface AdminInput {
   displayName: string; username: string; email: string; slug: string; bio: string
@@ -28,8 +28,8 @@ interface StoreApi {
   currentUser: AdminUser | null
   toast: (msg: string, kind?: 'success' | 'error' | 'info') => void
   confirm: (title: string, body: string, confirmLabel?: string) => Promise<boolean>
-  login: (username: string, password: string) => Promise<string | null>
-  register: (input: AdminInput) => Promise<{ error: string | null; ready: boolean }>
+  login: (identifier: string, password: string) => Promise<{ error: string | null; role: Role | null }>
+  registerCustomer: (input: { name: string; email: string; password: string }) => Promise<{ error: string | null; ready: boolean }>
   logout: () => Promise<void>
   saveAdmin: (input: AdminInput, id?: string) => Promise<string | null>
   deleteAdmin: (id: string) => Promise<void>
@@ -40,7 +40,7 @@ interface StoreApi {
   saveCategory: (adminId: string, input: CategoryInput, id?: string) => Promise<string | null>
   deleteCategory: (id: string) => Promise<void>
   createOrder: (input: OrderInput) => Promise<Order>
-  approveOrder: (id: string) => Promise<void>
+  approveOrder: (id: string) => Promise<{ emailed: boolean; emailNote: string }>
   rejectOrder: (id: string, reason: string) => Promise<void>
   lookupOrder: (reference: string, email: string) => Promise<{ order: Order; tickets: Ticket[] } | null>
   checkIn: (code: string, opts: { adminId: string; eventId?: string }) => Promise<CheckInResult>
@@ -77,8 +77,9 @@ const emptyState = (): PlatformState => ({
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = any
 const mapAdmin = (p: Row, a: Row | undefined): AdminUser => ({
-  id: p.id, username: p.username, email: a?.email ?? '', displayName: a?.display_name ?? p.username,
-  slug: a?.slug ?? p.username, role: p.role, status: p.status, bio: a?.bio ?? '',
+  id: p.id, username: p.username, email: a?.email ?? p.email ?? '',
+  displayName: a?.display_name ?? p.display_name ?? p.username,
+  slug: a?.slug ?? (p.role === 'customer' ? '' : p.username), role: p.role, status: p.status, bio: a?.bio ?? '',
   bankName: a?.bank_name ?? '', bankAccountNumber: a?.bank_account_number ?? '',
   bankAccountName: a?.bank_account_name ?? '', createdAt: p.created_at ?? '',
 })
@@ -94,7 +95,7 @@ const mapCategory = (r: Row): TicketCategory => ({
 })
 const mapOrder = (r: Row): Order => ({
   id: r.id, reference: r.reference, adminId: r.admin_id, eventId: r.event_id, categoryId: r.category_id,
-  customerName: r.customer_name, customerEmail: r.customer_email, customerPhone: r.customer_phone ?? '',
+  customerId: r.customer_id ?? null, customerName: r.customer_name, customerEmail: r.customer_email, customerPhone: r.customer_phone ?? '',
   quantity: r.quantity, unitPrice: Number(r.unit_price), total: Number(r.total), status: r.status,
   proofUrl: r.proof_url ?? '', rejectReason: r.reject_reason ?? '', createdAt: r.created_at ?? '',
 })
@@ -182,31 +183,49 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const currentUser = state.admins.find((a) => a.id === state.sessionUserId) ?? null
 
-  const login: StoreApi['login'] = async (username, password) => {
-    const u = username.trim().toLowerCase()
-    if (!u || !password) return 'Enter your username and password.'
+  const login: StoreApi['login'] = async (identifier, password) => {
+    const id = identifier.trim().toLowerCase()
+    if (!id || !password) return { error: 'Enter your email (or organiser username) and password.', role: null }
     if (supabase) {
-      const { data, error } = await supabase.auth.signInWithPassword({ email: internalEmail(u), password })
-      if (error) return 'Invalid username or password.'
-      await refresh()
-      const me = stateRef.current.admins.find((a) => a.id === data.user.id)
-      // refresh() updates state asynchronously; re-check profile directly for suspension.
-      const { data: profile } = await supabase.from('profiles').select('status').eq('id', data.user.id).maybeSingle()
+      // Customers sign in with their real email. Organisers/Super Admin keep
+      // username login via the hidden internal email.
+      const email = id.includes('@') ? id : internalEmail(id)
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password })
+      if (error) return { error: 'Invalid email/username or password.', role: null }
+      let { data: profile } = await supabase.from('profiles').select('*').eq('id', data.user.id).maybeSingle()
+      if (!profile && data.user.email && !data.user.email.endsWith('@thetakeover.local')) {
+        // Self-heal: a customer who signed up before customer-accounts.sql was
+        // run has an auth account but no profile. Create it now (RLS forces
+        // role='customer'); if the SQL still has not run, this fails quietly.
+        const meta = (data.user.user_metadata ?? {}) as Record<string, string>
+        const username = `${data.user.email.split('@')[0].replace(/[^a-z0-9_]/g, '') || 'customer'}_${data.user.id.slice(0, 6)}`
+        const { error: insErr } = await supabase.from('profiles').insert({
+          id: data.user.id, username, role: 'customer', status: 'active',
+          email: data.user.email, display_name: meta.display_name ?? '',
+        })
+        if (!insErr) {
+          const again = await supabase.from('profiles').select('*').eq('id', data.user.id).maybeSingle()
+          profile = again.data
+        }
+      }
       if (!profile) {
         await supabase.auth.signOut()
-        return 'Your account exists but is not activated yet. Please contact the platform team, then log in again.'
+        return { error: 'Your account exists but is not activated yet. Please contact the platform team, then log in again.', role: null }
       }
-      if (profile?.status === 'suspended' || me?.status === 'suspended') {
+      if (profile.status === 'suspended') {
         await supabase.auth.signOut()
-        return 'This account has been suspended. Contact the Super Admin.'
+        return { error: 'This account has been suspended. Contact the Super Admin.', role: null }
       }
-      return null
+      await refresh()
+      return { error: null, role: profile.role as Role }
     }
-    const user = stateRef.current.admins.find((a) => a.username.toLowerCase() === u)
-    if (!user || user.password !== password) return 'Invalid username or password.'
-    if (user.status === 'suspended') return 'This account has been suspended. Contact the Super Admin.'
+    const user = stateRef.current.admins.find(
+      (a) => a.username.toLowerCase() === id || a.email.toLowerCase() === id,
+    )
+    if (!user || user.password !== password) return { error: 'Invalid email/username or password.', role: null }
+    if (user.status === 'suspended') return { error: 'This account has been suspended. Contact the Super Admin.', role: null }
     patch((s) => ({ ...s, sessionUserId: user.id }))
-    return null
+    return { error: null, role: user.role }
   }
 
   const logout = async () => {
@@ -224,7 +243,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (RESERVED_SLUGS.has(slug)) return `"${slug}" is reserved by the platform. Choose another slug.`
     if (s.admins.some((a) => a.id !== excludeId && a.username.toLowerCase() === input.username.trim().toLowerCase()))
       return 'That username is already taken.'
-    if (s.admins.some((a) => a.id !== excludeId && a.slug === slug)) return 'That public slug is already taken.'
+    if (s.admins.some((a) => a.id !== excludeId && a.role !== 'customer' && a.slug === slug)) return 'That public slug is already taken.'
     if (input.email && !/^\S+@\S+\.\S+$/.test(input.email)) return 'Enter a valid contact email.'
     if (input.bankAccountNumber && !/^\d{10}$/.test(input.bankAccountNumber.replace(/\s/g, '')))
       return 'Bank account number should be 10 digits.'
@@ -232,59 +251,59 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }
 
 
-  const register: StoreApi['register'] = async (input) => {
-    const err = validateAdminInput(input)
-    if (err) return { error: err, ready: false }
-    if (!input.password || input.password.length < 6)
-      return { error: 'Choose a password of at least 6 characters.', ready: false }
-    const username = input.username.trim().toLowerCase()
-    const slug = slugify(input.slug || username)
+  // Public sign-up is ALWAYS a customer account (email + password).
+  // Organiser/admin accounts are created only by the Super Admin
+  // (saveAdmin below); the Super Admin is promoted by the owner in SQL.
+  const registerCustomer: StoreApi['registerCustomer'] = async ({ name, email, password }) => {
+    const cleanEmail = email.trim().toLowerCase()
+    if (!name.trim()) return { error: 'Enter your full name.', ready: false }
+    if (!/^\S+@\S+\.\S+$/.test(cleanEmail)) return { error: 'Enter a valid email address.', ready: false }
+    if (!password || password.length < 6) return { error: 'Choose a password of at least 6 characters.', ready: false }
     if (supabase) {
       try {
         const { data, error } = await supabase.auth.signUp({
-          email: internalEmail(username),
-          password: input.password,
-          options: { data: { username, display_name: input.displayName.trim(), contact_email: input.email.trim(), slug } },
+          email: cleanEmail, password,
+          options: { data: { display_name: name.trim() } },
         })
         if (error || !data.user) {
           const msg = error?.message ?? 'Could not create your account.'
-          return { error: /already|registered|exists/i.test(msg) ? 'That username is already taken. Try logging in instead.' : msg, ready: false }
+          return { error: /already|registered|exists/i.test(msg) ? 'That email already has an account. Try logging in instead.' : msg, ready: false }
         }
-        if (!data.session) return { error: null, ready: false }
-        // Self-signup always lands as a plain organiser ('admin') — never
-        // super_admin. Promotion is done later by the platform owner.
-        // Requires the profiles_self_insert policy (supabase/self-signup.sql);
-        // if it has not been run yet, the auth account still exists and the
-        // profile can be created at promotion time.
-        const { error: pErr } = await supabase.from('profiles')
-          .insert({ id: data.user.id, username, role: 'admin', status: 'active' })
-        let profileReady = !pErr
+        if (!data.session) return { error: null, ready: false } // email confirmation pending
+        const username = `${cleanEmail.split('@')[0].replace(/[^a-z0-9_]/g, '') || 'customer'}_${data.user.id.slice(0, 6)}`
+        // RLS (supabase/customer-accounts.sql) forces role='customer'. Until
+        // that SQL is run this insert may fail — the auth account still
+        // exists and login self-heals the profile once the SQL is in.
+        let { error: pErr } = await supabase.from('profiles').insert({
+          id: data.user.id, username, role: 'customer', status: 'active',
+          email: cleanEmail, display_name: name.trim(),
+        })
+        if (pErr && /email|display_name|column|schema cache/i.test(pErr.message)) {
+          const retry = await supabase.from('profiles')
+            .insert({ id: data.user.id, username, role: 'customer', status: 'active' })
+          pErr = retry.error
+        }
         if (pErr) {
           const { data: existing } = await supabase.from('profiles').select('id').eq('id', data.user.id).maybeSingle()
-          profileReady = Boolean(existing)
+          if (!existing) {
+            await supabase.auth.signOut()
+            return { error: null, ready: false }
+          }
         }
-        if (!profileReady) {
-          await supabase.auth.signOut()
-          return { error: null, ready: false }
-        }
-        const { error: aErr } = await supabase.from('admins').upsert({
-          id: data.user.id, slug, display_name: input.displayName.trim(), email: input.email.trim(),
-          bio: input.bio.trim(), bank_name: '', bank_account_number: '', bank_account_name: '',
-        })
-        if (aErr) return { error: aErr.message, ready: false }
         await refresh()
         return { error: null, ready: true }
       } catch (e) {
         return { error: e instanceof Error ? e.message : 'Could not create your account.', ready: false }
       }
     }
-    const admin: AdminUser = {
-      id: uid(), username, email: input.email.trim(), displayName: input.displayName.trim(), slug,
-      role: 'admin', status: 'active', bio: input.bio.trim(), bankName: '',
-      bankAccountNumber: '', bankAccountName: '', password: input.password,
-      createdAt: new Date().toISOString(),
+    if (stateRef.current.admins.some((a) => a.email.toLowerCase() === cleanEmail))
+      return { error: 'That email already has an account. Try logging in instead.', ready: false }
+    const customer: AdminUser = {
+      id: uid(), username: cleanEmail.split('@')[0], email: cleanEmail, displayName: name.trim(), slug: '',
+      role: 'customer', status: 'active', bio: '', bankName: '', bankAccountNumber: '',
+      bankAccountName: '', password, createdAt: new Date().toISOString(),
     }
-    patch((st) => ({ ...st, admins: [...st.admins, admin], sessionUserId: admin.id }))
+    patch((st) => ({ ...st, admins: [...st.admins, customer], sessionUserId: customer.id }))
     return { error: null, ready: true }
   }
 
@@ -499,8 +518,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (input.customerPhone.replace(/\D/g, '').length < 10) throw new Error('Enter a valid phone number.')
     if (!input.proofUrl) throw new Error('Upload your payment proof to submit this order.')
 
+    const me = stateRef.current.admins.find((a) => a.id === stateRef.current.sessionUserId)
     const order: Order = {
       id: uid(), reference: orderReference(), adminId: ev.adminId, eventId: ev.id, categoryId: cat.id,
+      customerId: me?.role === 'customer' ? me.id : null,
       customerName: input.customerName.trim(), customerEmail: input.customerEmail.trim().toLowerCase(),
       customerPhone: input.customerPhone.trim(), quantity: input.quantity, unitPrice: cat.price,
       total: cat.price * input.quantity, status: 'pending', proofUrl: input.proofUrl,
@@ -510,13 +531,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // No .select() here: anon customers have no SELECT policy on orders
       // (by design — lookup goes through the lookup_order RPC), so an
       // insert-returning would be blocked by RLS. The id is client-generated.
-      const { error } = await supabase.from('orders').insert({
+      const row = {
         id: order.id,
         reference: order.reference, admin_id: order.adminId, event_id: order.eventId, category_id: order.categoryId,
+        customer_id: order.customerId,
         customer_name: order.customerName, customer_email: order.customerEmail, customer_phone: order.customerPhone,
         quantity: order.quantity, unit_price: order.unitPrice, total: order.total,
         status: 'pending', proof_url: order.proofUrl,
-      })
+      }
+      let { error } = await supabase.from('orders').insert(row)
+      if (error && /customer_id|column|schema cache/i.test(error.message)) {
+        // customer-accounts.sql not run yet: keep checkout working without the link.
+        const { customer_id: _omit, ...legacy } = row
+        const retry = await supabase.from('orders').insert(legacy)
+        error = retry.error
+      }
       if (error) throw new Error(error.message)
       const saved = order
       await supabase.from('payments').insert({
@@ -530,10 +559,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return order
   }
 
-  const approveOrder = async (id: string) => {
+  const approveOrder: StoreApi['approveOrder'] = async (id) => {
     const order = stateRef.current.orders.find((o) => o.id === id)
     if (!order) throw new Error('Order not found.')
-    if (order.status === 'approved') return
+    if (order.status === 'approved') return { emailed: false, emailNote: 'Already approved.' }
     const existing = stateRef.current.tickets.filter((t) => t.orderId === id && t.status !== 'void')
     const needed = Math.max(0, order.quantity - existing.length)
     const fresh: Ticket[] = Array.from({ length: needed }, () => ({
@@ -552,13 +581,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       await supabase.from('payments').update({ status: 'approved' }).eq('order_id', id)
       await refresh()
-      return
+      // Email the QR ticket(s) to the customer via the send-ticket-email
+      // Edge Function (Resend). Fail gracefully: QR stays in the customer's
+      // account + order lookup either way.
+      try {
+        const { data, error: fnErr } = await supabase.functions.invoke('send-ticket-email', { body: { orderId: id } })
+        if (fnErr) return { emailed: false, emailNote: 'Email not sent (send-ticket-email function not deployed/configured). QR is in the customer account.' }
+        if (data?.sent) return { emailed: true, emailNote: `QR ticket emailed to ${order.customerEmail}.` }
+        return { emailed: false, emailNote: 'Email not configured yet (RESEND_API_KEY). QR is in the customer account.' }
+      } catch {
+        return { emailed: false, emailNote: 'Email not sent. QR is in the customer account.' }
+      }
     }
     patch((s) => ({
       ...s,
       orders: s.orders.map((o) => (o.id === id ? { ...o, status: 'approved' as const, rejectReason: '' } : o)),
       tickets: [...fresh, ...s.tickets],
     }))
+    return { emailed: false, emailNote: 'Demo mode — no email sent. QR is in the customer account.' }
   }
 
   const rejectOrder = async (id: string, reason: string) => {
@@ -685,7 +725,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }
 
   const api: StoreApi = {
-    state, loading, demo: !supabaseEnabled, currentUser, toast, confirm, login, register, logout,
+    state, loading, demo: !supabaseEnabled, currentUser, toast, confirm, login, registerCustomer, logout,
     saveAdmin, deleteAdmin, setAdminStatus, updateProfile, saveEvent, deleteEvent,
     saveCategory, deleteCategory, createOrder, approveOrder, rejectOrder, lookupOrder,
     checkIn, saveSettings, uploadImage, resetDemo, refresh,
