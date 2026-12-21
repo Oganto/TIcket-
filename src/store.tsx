@@ -1,5 +1,4 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { createClient } from '@supabase/supabase-js'
 import { supabase, supabaseEnabled, internalEmail } from './supabase'
 import { seedState } from './seed'
 import type {
@@ -32,6 +31,10 @@ interface StoreApi {
   registerCustomer: (input: { name: string; email: string; password: string }) => Promise<{ error: string | null; ready: boolean }>
   logout: () => Promise<void>
   saveAdmin: (input: AdminInput, id?: string) => Promise<string | null>
+  searchUserByEmail: (email: string) => Promise<AdminUser | null>
+  promoteToAdmin: (email: string) => Promise<{ error: string | null; user: AdminUser | null }>
+  demoteAdmin: (id: string) => Promise<string | null>
+  ensureOrganiserRow: () => Promise<void>
   deleteAdmin: (id: string) => Promise<void>
   setAdminStatus: (id: string, status: AdminStatus) => Promise<void>
   updateProfile: (id: string, patch: Partial<AdminUser>) => Promise<string | null>
@@ -267,8 +270,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
 
   // Public sign-up is ALWAYS a customer account (email + password).
-  // Organiser/admin accounts are created only by the Super Admin
-  // (saveAdmin below); the Super Admin is promoted by the owner in SQL.
+  // Organiser/admin accounts: user signs up first, then the Super Admin
+  // promotes them by email (promoteToAdmin). Super Admin promoted by owner.
   const registerCustomer: StoreApi['registerCustomer'] = async ({ name, email, password }) => {
     const cleanEmail = email.trim().toLowerCase()
     if (!name.trim()) return { error: 'Enter your full name.', ready: false }
@@ -323,27 +326,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }
 
   const saveAdmin: StoreApi['saveAdmin'] = async (input, id) => {
+    // Admins are never created with a password by the Super Admin: the user
+    // signs up first (customer), then Super Admin promotes them by email.
+    if (!id) return 'This user must sign up first. Then search their email and press “Promote to admin”.'
     const err = validateAdminInput(input, id)
     if (err) return err
     const slug = slugify(input.slug || input.username)
     const username = input.username.trim().toLowerCase()
     if (supabase) {
       try {
-        let userId = id
-        if (!id) {
-          if (!input.password || input.password.length < 6) return 'Set a password of at least 6 characters for the new admin.'
-          // Register-then-promote: a throwaway client signs the admin up without
-          // disturbing the Super Admin session, then we create profile + admin rows.
-          // Requires "Confirm email" OFF in Supabase Auth settings (see README).
-          const url = import.meta.env.VITE_SUPABASE_URL as string
-          const anon = import.meta.env.VITE_SUPABASE_ANON_KEY as string
-          const temp = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } })
-          const { data, error } = await temp.auth.signUp({ email: internalEmail(username), password: input.password })
-          if (error || !data.user) return error?.message ?? 'Could not create the admin login.'
-          userId = data.user.id
-          const { error: pErr } = await supabase.from('profiles').insert({ id: userId, username, role: 'admin', status: 'active' })
-          if (pErr) return `Login created but profile failed: ${pErr.message}. See README (register-then-promote).`
-        }
+        const userId = id
         const row = {
           id: userId, slug, display_name: input.displayName.trim(), email: input.email.trim(), bio: input.bio.trim(),
           bank_name: input.bankName.trim(), bank_account_number: input.bankAccountNumber.replace(/\s/g, ''),
@@ -351,7 +343,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }
         const { error: aErr } = await supabase.from('admins').upsert(row)
         if (aErr) return aErr.message
-        if (id) await supabase.from('profiles').update({ username }).eq('id', id)
+        await supabase.from('profiles').update({ username }).eq('id', id)
         await refresh()
         return null
       } catch (e) {
@@ -376,6 +368,91 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       patch((s) => ({ ...s, admins: [...s.admins, admin] }))
     }
     return null
+  }
+
+
+  const uniqueSlug = (base: string, excludeId?: string): string => {
+    const root = slugify(base) || 'organiser'
+    let slug = RESERVED_SLUGS.has(root) ? `${root}-events` : root
+    let n = 2
+    while (stateRef.current.admins.some((a) => a.id !== excludeId && a.role !== 'customer' && a.slug === slug)) {
+      slug = `${root}-${n++}`
+    }
+    return slug
+  }
+
+  const searchUserByEmail: StoreApi['searchUserByEmail'] = async (rawEmail) => {
+    const email = rawEmail.trim().toLowerCase()
+    if (!email) return null
+    if (supabase) {
+      const { data: profile } = await supabase.from('profiles').select('*').ilike('email', email).maybeSingle()
+      if (!profile) return null
+      const { data: adminRow } = await supabase.from('admins').select('*').eq('id', profile.id).maybeSingle()
+      return mapAdmin(profile, adminRow ?? undefined)
+    }
+    return stateRef.current.admins.find((a) => a.email.toLowerCase() === email) ?? null
+  }
+
+  const promoteToAdmin: StoreApi['promoteToAdmin'] = async (rawEmail) => {
+    const email = rawEmail.trim().toLowerCase()
+    if (!/^\S+@\S+\.\S+$/.test(email)) return { error: 'Enter the email address they signed up with.', user: null }
+    const found = await searchUserByEmail(email)
+    if (!found) return { error: 'No account with that email. This user must sign up first, then you can promote them.', user: null }
+    if (found.role === 'super_admin') return { error: 'That account is already the Super Admin.', user: found }
+    if (found.role === 'admin') return { error: 'That user is already an admin.', user: found }
+    const slug = found.slug && !RESERVED_SLUGS.has(found.slug) ? uniqueSlug(found.slug, found.id)
+      : uniqueSlug(found.displayName || email.split('@')[0], found.id)
+    if (supabase) {
+      const { error } = await supabase.from('profiles').update({ role: 'admin', status: 'active' }).eq('id', found.id)
+      if (error) return { error: `Could not promote: ${error.message}. Run supabase/super-admin-events-promote.sql in Supabase, then try again.`, user: null }
+      const { error: aErr } = await supabase.from('admins').upsert({
+        id: found.id, slug, display_name: found.displayName, email: found.email, bio: found.bio,
+        bank_name: found.bankName, bank_account_number: found.bankAccountNumber, bank_account_name: found.bankAccountName,
+      })
+      if (aErr) return { error: `Role updated but organiser page failed: ${aErr.message}. Run supabase/super-admin-events-promote.sql, then promote again.`, user: null }
+      await refresh()
+      return { error: null, user: { ...found, role: 'admin', slug } }
+    }
+    patch((st) => ({
+      ...st,
+      admins: st.admins.map((a) => (a.id === found.id ? { ...a, role: 'admin' as const, slug, status: 'active' as const } : a)),
+    }))
+    return { error: null, user: { ...found, role: 'admin', slug } }
+  }
+
+  const demoteAdmin: StoreApi['demoteAdmin'] = async (id) => {
+    const target = stateRef.current.admins.find((a) => a.id === id)
+    if (!target) return 'Admin not found.'
+    if (target.role === 'super_admin') return 'The Super Admin cannot be demoted here.'
+    if (supabase) {
+      const { error } = await supabase.from('profiles').update({ role: 'customer' }).eq('id', id)
+      if (error) return `Could not demote: ${error.message}. Run supabase/super-admin-events-promote.sql in Supabase, then try again.`
+      await supabase.from('admins').delete().eq('id', id)
+      await refresh()
+      return null
+    }
+    patch((st) => ({
+      ...st,
+      admins: st.admins.map((a) => (a.id === id ? { ...a, role: 'customer' as const, slug: '' } : a)),
+    }))
+    return null
+  }
+
+  // Super Admin is also an organiser: make sure they have an admins row
+  // (public slug + bank details) so they can create events like any admin.
+  const ensureOrganiserRow: StoreApi['ensureOrganiserRow'] = async () => {
+    const me = stateRef.current.admins.find((a) => a.id === stateRef.current.sessionUserId)
+    if (!me || me.role === 'customer') return
+    if (!supabase) {
+      if (!me.slug) patch((st) => ({ ...st, admins: st.admins.map((a) => (a.id === me.id ? { ...a, slug: uniqueSlug(a.displayName || a.username, a.id) } : a)) }))
+      return
+    }
+    const slug = me.slug && !RESERVED_SLUGS.has(me.slug) ? me.slug : uniqueSlug(me.displayName || me.username, me.id)
+    const { error } = await supabase.from('admins').upsert({
+      id: me.id, slug, display_name: me.displayName, email: me.email, bio: me.bio,
+      bank_name: me.bankName, bank_account_number: me.bankAccountNumber, bank_account_name: me.bankAccountName,
+    }, { ignoreDuplicates: true })
+    if (!error) await refresh()
   }
 
   const deleteAdmin = async (id: string) => {
@@ -741,7 +818,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const api: StoreApi = {
     state, loading, demo: !supabaseEnabled, currentUser, toast, confirm, login, registerCustomer, logout,
-    saveAdmin, deleteAdmin, setAdminStatus, updateProfile, saveEvent, deleteEvent,
+    saveAdmin, searchUserByEmail, promoteToAdmin, demoteAdmin, ensureOrganiserRow, deleteAdmin, setAdminStatus, updateProfile, saveEvent, deleteEvent,
     saveCategory, deleteCategory, createOrder, approveOrder, rejectOrder, lookupOrder,
     checkIn, saveSettings, uploadImage, resetDemo, refresh,
   }

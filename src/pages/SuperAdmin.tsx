@@ -1,17 +1,24 @@
-import { useState, type FormEvent } from 'react'
+import { Suspense, lazy, useEffect, useState, type FormEvent } from 'react'
 import { Link, Route, Routes } from 'react-router-dom'
 import {
-  Ban, CalendarDays, CreditCard, LayoutDashboard, Pencil, Plus, RotateCcw, Settings,
-  ShieldCheck, Ticket, Trash2, Users, Wallet,
+  Ban, CalendarDays, CreditCard, Landmark, LayoutDashboard, Pencil, Plus, RotateCcw, ScanLine,
+  Search, Settings, ShieldCheck, Ticket, Trash2, UserCheck, UserMinus, Users, Wallet,
 } from 'lucide-react'
 import { useStore, type AdminInput } from '../store'
 import { DashboardShell, Empty, Field, Modal, Stat, StatusPill } from '../components/ui'
 import { OrdersTable, RevenueBars } from '../components/orders'
 import type { AdminUser } from '../types'
+import { MyEvents, MyOrders, MySettings } from './AdminDashboard'
+
+const Scanner = lazy(() => import('./Scanner'))
 import { fmtDate, initials, ngn, slugify } from '../utils'
 
 const nav = [
   { to: '/super-admin', label: 'Overview', icon: <LayoutDashboard size={16} aria-hidden /> },
+  { to: '/super-admin/my-events', label: 'My events', icon: <Plus size={16} aria-hidden /> },
+  { to: '/super-admin/my-orders', label: 'My orders', icon: <CreditCard size={16} aria-hidden /> },
+  { to: '/super-admin/scanner', label: 'Scanner', icon: <ScanLine size={16} aria-hidden /> },
+  { to: '/super-admin/profile', label: 'My page & bank', icon: <Landmark size={16} aria-hidden /> },
   { to: '/super-admin/admins', label: 'Admins', icon: <Users size={16} aria-hidden /> },
   { to: '/super-admin/events', label: 'All events', icon: <CalendarDays size={16} aria-hidden /> },
   { to: '/super-admin/orders', label: 'Orders & payments', icon: <CreditCard size={16} aria-hidden /> },
@@ -19,13 +26,25 @@ const nav = [
 ]
 
 export default function SuperAdminPage() {
-  const { state } = useStore()
+  const { state, currentUser, ensureOrganiserRow } = useStore()
+  const me = currentUser!
   const pending = state.orders.filter((o) => o.status === 'pending').length
+  // Super Admin is also an organiser: ensure slug/bank row exists so they
+  // can create events, take payments and scan tickets like any admin.
+  useEffect(() => { void ensureOrganiserRow() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const navWithBadge = nav.map((n) => n.to.endsWith('/orders') ? { ...n, badge: pending } : n)
   return (
     <DashboardShell title="Super Admin" subtitle="Platform control · thetakeover.fun" nav={navWithBadge}>
       <Routes>
         <Route index element={<Overview />} />
+        <Route path="my-events" element={<MyEvents adminId={me.id} />} />
+        <Route path="my-orders" element={<MyOrders adminId={me.id} />} />
+        <Route path="scanner" element={
+          <Suspense fallback={<div className="skeleton h-72" aria-label="Loading scanner" />}>
+            <Scanner adminId={me.id} />
+          </Suspense>
+        } />
+        <Route path="profile" element={<MySettings adminId={me.id} />} />
         <Route path="admins" element={<Admins />} />
         <Route path="events" element={<AllEvents />} />
         <Route path="orders" element={<AllOrders />} />
@@ -78,7 +97,8 @@ function Overview() {
               </tbody>
             </table>
           </div>
-          <Link to="/super-admin/admins" className="btn btn-primary btn-sm mt-4"><Plus size={15} aria-hidden /> Create admin</Link>
+          <Link to="/super-admin/my-events" className="btn btn-primary btn-sm mt-4"><Plus size={15} aria-hidden /> Create event</Link>
+        <Link to="/super-admin/admins" className="btn btn-ghost btn-sm mt-4 ml-2"><UserCheck size={15} aria-hidden /> Promote admin</Link>
         </section>
       </div>
       <section>
@@ -89,24 +109,26 @@ function Overview() {
   )
 }
 
-const blankAdmin: AdminInput = {
-  displayName: '', username: '', email: '', slug: '', bio: '',
-  bankName: '', bankAccountNumber: '', bankAccountName: '', password: '',
-}
-
 function Admins() {
-  const { state, demo, saveAdmin, deleteAdmin, setAdminStatus, toast, confirm } = useStore()
-  const [editing, setEditing] = useState<AdminUser | 'new' | null>(null)
-  const [form, setForm] = useState<AdminInput>(blankAdmin)
+  const { state, saveAdmin, deleteAdmin, setAdminStatus, searchUserByEmail, promoteToAdmin, demoteAdmin, toast, confirm } = useStore()
+  const [editing, setEditing] = useState<AdminUser | null>(null)
+  const [form, setForm] = useState<AdminInput>({
+    displayName: '', username: '', email: '', slug: '', bio: '',
+    bankName: '', bankAccountNumber: '', bankAccountName: '', password: '',
+  })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [searchEmail, setSearchEmail] = useState('')
+  const [found, setFound] = useState<AdminUser | null>(null)
+  const [searchMsg, setSearchMsg] = useState('')
+  const [searching, setSearching] = useState(false)
   const admins = state.admins.filter((a) => a.role === 'admin')
   const set = (k: keyof AdminInput, v: string) => setForm((f) => ({ ...f, [k]: v }))
 
-  const open = (a: AdminUser | 'new') => {
+  const open = (a: AdminUser) => {
     setError('')
     setEditing(a)
-    setForm(a === 'new' ? blankAdmin : {
+    setForm({
       displayName: a.displayName, username: a.username, email: a.email, slug: a.slug, bio: a.bio,
       bankName: a.bankName, bankAccountNumber: a.bankAccountNumber, bankAccountName: a.bankAccountName, password: '',
     })
@@ -114,36 +136,87 @@ function Admins() {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
+    if (!editing) return
     setBusy(true)
-    const err = await saveAdmin(form, editing === 'new' || !editing ? undefined : editing.id)
+    const err = await saveAdmin(form, editing.id)
     setBusy(false)
     if (err) { setError(err); return }
-    toast(editing === 'new' ? `Admin ${form.displayName} created — share their username and password with them.` : 'Admin updated.')
+    toast('Admin updated.')
     setEditing(null)
+  }
+
+  const search = async (e: FormEvent) => {
+    e.preventDefault()
+    setSearching(true); setSearchMsg(''); setFound(null)
+    const user = await searchUserByEmail(searchEmail)
+    setSearching(false)
+    if (!user) {
+      setSearchMsg('No account with that email. This user must sign up first — then search their email here and promote them.')
+      return
+    }
+    setFound(user)
+  }
+
+  const promote = async () => {
+    if (!found) return
+    setBusy(true)
+    const { error: err, user } = await promoteToAdmin(found.email)
+    setBusy(false)
+    if (err) { setSearchMsg(err); return }
+    toast(`${user?.displayName ?? found.displayName} is now an admin. They should log in again to see their dashboard and set their bank details.`)
+    setFound(user); setSearchMsg('')
   }
 
   return (
     <div>
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-xl text-sm leading-relaxed text-[#a1a1aa]">
-          Only you create admin accounts. Each admin gets their own login, public page at
-          <strong> thetakeover.fun/their-slug</strong>, bank account and isolated dashboard.
+      <section className="card mb-6 p-6">
+        <h2 className="flex items-center gap-2 text-lg font-extrabold"><UserCheck className="text-[#0fbf5f]" aria-hidden /> Promote a user to admin</h2>
+        <p className="mt-2 max-w-xl text-sm leading-relaxed text-[#a1a1aa]">
+          The user must sign up first with their email. Search that email here, then press
+          <strong className="text-white"> Promote to admin</strong> — they get their own dashboard, public page at
+          thetakeover.fun/their-slug, and set their own bank details. You never create passwords for admins.
         </p>
-        <button className="btn btn-primary" onClick={() => open('new')}><Plus size={16} aria-hidden /> Create admin</button>
-      </div>
+        <form onSubmit={search} className="mt-4 flex flex-col gap-3 sm:flex-row">
+          <input className="input flex-1" type="email" required value={searchEmail}
+            onChange={(e) => setSearchEmail(e.target.value)} placeholder="Email they signed up with"
+            aria-label="Search user by email" autoComplete="off" />
+          <button className="btn btn-primary" disabled={searching}>
+            <Search size={16} aria-hidden /> {searching ? 'Searching…' : 'Search'}
+          </button>
+        </form>
+        {searchMsg && <p className="mt-4 rounded-2xl bg-[#1a1a1a] px-4 py-3 text-sm font-semibold text-white" role="alert">{searchMsg}</p>}
+        {found && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#141414] p-4">
+            <div className="flex items-center gap-3">
+              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[rgba(15,191,95,.14)] font-extrabold text-white">{initials(found.displayName)}</span>
+              <div>
+                <p className="font-extrabold">{found.displayName}</p>
+                <p className="text-sm text-[#a1a1aa]">{found.email} · current role: <strong className="text-white">{found.role === 'super_admin' ? 'Super Admin' : found.role}</strong></p>
+              </div>
+            </div>
+            {found.role === 'customer' ? (
+              <button className="btn btn-primary" onClick={promote} disabled={busy}>
+                <UserCheck size={16} aria-hidden /> {busy ? 'Promoting…' : 'Promote to admin'}
+              </button>
+            ) : (
+              <span className="chip">{found.role === 'admin' ? 'Already an admin' : 'Super Admin'}</span>
+            )}
+          </div>
+        )}
+      </section>
+
       {admins.length === 0 ? (
-        <Empty title="No admins yet" body="Create your first event admin — they will get their own dashboard, events and bank details."
-          action={<button className="btn btn-primary" onClick={() => open('new')}><Plus size={16} aria-hidden /> Create admin</button>} />
+        <Empty title="No admins yet" body="Ask them to sign up first, then search their email above and promote them to admin." />
       ) : (
         <div className="grid gap-5 md:grid-cols-2">
           {admins.map((a) => (
             <article key={a.id} className="card p-6">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[rgba(15,191,95,.14)] font-extrabold text-[#0fbf5f] text-lg text-white">{initials(a.displayName)}</span>
+                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[rgba(15,191,95,.14)] font-extrabold text-lg text-white">{initials(a.displayName)}</span>
                   <div>
                     <h3 className="font-extrabold">{a.displayName}</h3>
-                    <p className="text-sm text-[#a1a1aa]">@{a.username} · <Link className="font-semibold text-white hover:underline" to={`/${a.slug}`}>/{a.slug}</Link></p>
+                    <p className="text-sm text-[#a1a1aa]">{a.email} · <Link className="font-semibold text-white hover:underline" to={`/${a.slug}`}>/{a.slug}</Link></p>
                   </div>
                 </div>
                 <StatusPill status={a.status} />
@@ -154,8 +227,7 @@ function Admins() {
                 <div className="rounded-2xl bg-[#1a1a1a] p-3"><dt className="label !mb-0">Revenue</dt><dd className="truncate text-lg font-extrabold">{ngn(state.orders.filter((o) => o.adminId === a.id && o.status === 'approved').reduce((n, o) => n + o.total, 0))}</dd></div>
               </dl>
               <p className="mt-3 text-sm text-[#a1a1aa]">
-                {a.bankName ? `${a.bankName} · ${a.bankAccountNumber} · ${a.bankAccountName}` : 'No bank details yet'}
-                {a.email ? ` · ${a.email}` : ''}
+                {a.bankName ? `${a.bankName} · ${a.bankAccountNumber} · ${a.bankAccountName}` : 'No bank details yet — they set these in their dashboard.'}
               </p>
               <div className="mt-4 flex flex-wrap gap-2">
                 <button className="btn btn-ghost btn-sm" onClick={() => open(a)}><Pencil size={14} aria-hidden /> Edit</button>
@@ -170,8 +242,14 @@ function Admins() {
                     <RotateCcw size={14} aria-hidden /> Reactivate
                   </button>
                 )}
+                <button className="btn btn-ghost btn-sm" onClick={async () => {
+                  if (await confirm(`Demote ${a.displayName} to customer?`, 'They lose the organiser dashboard and public page. Their account stays as a normal customer; existing events/orders remain under their id.', 'Demote')) {
+                    const err = await demoteAdmin(a.id)
+                    if (err) toast(err, 'error'); else toast(`${a.displayName} is now a customer.`, 'info')
+                  }
+                }}><UserMinus size={14} aria-hidden /> Demote</button>
                 <button className="btn btn-danger btn-sm" onClick={async () => {
-                  if (await confirm(`Delete ${a.displayName}?`, 'This removes the admin and, in demo mode, all their events, orders and tickets. This cannot be undone.', 'Delete admin')) {
+                  if (await confirm(`Delete ${a.displayName}?`, 'This removes the admin profile and, in demo mode, all their events, orders and tickets. This cannot be undone.', 'Delete admin')) {
                     await deleteAdmin(a.id); toast(`${a.displayName} deleted.`, 'info')
                   }
                 }}><Trash2 size={14} aria-hidden /> Delete</button>
@@ -182,28 +260,26 @@ function Admins() {
       )}
 
       {editing && (
-        <Modal title={editing === 'new' ? 'Create event admin' : `Edit ${editing.displayName}`} onClose={() => setEditing(null)} wide>
+        <Modal title={`Edit ${editing.displayName}`} onClose={() => setEditing(null)} wide>
           <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
-            <Field label="Display name *"><input className="input" required value={form.displayName} onChange={(e) => set('displayName', e.target.value)} placeholder="e.g. EKSUbro Media" /></Field>
-            <Field label="Username (login) *"><input className="input" required value={form.username} onChange={(e) => set('username', e.target.value.toLowerCase())} placeholder="eksubro" /></Field>
-            <Field label="Contact email"><input className="input" type="email" value={form.email} onChange={(e) => set('email', e.target.value)} placeholder="admin@example.com" /></Field>
+            <Field label="Display name *"><input className="input" required value={form.displayName} onChange={(e) => set('displayName', e.target.value)} placeholder="Display name" /></Field>
+            <Field label="Username"><input className="input" required value={form.username} onChange={(e) => set('username', e.target.value.toLowerCase())} placeholder="username" /></Field>
+            <Field label="Contact email"><input className="input" type="email" value={form.email} onChange={(e) => set('email', e.target.value)} placeholder="Email address" /></Field>
             <Field label="Public slug" hint={`thetakeover.fun/${slugify(form.slug || form.username) || '…'}`}>
-              <input className="input" value={form.slug} onChange={(e) => set('slug', e.target.value)} placeholder="Same as username if blank" />
+              <input className="input" value={form.slug} onChange={(e) => set('slug', e.target.value)} placeholder="public-page-name" />
             </Field>
             <div className="sm:col-span-2">
               <Field label="Bio"><textarea className="input" rows={2} value={form.bio} onChange={(e) => set('bio', e.target.value)} placeholder="What kind of events do they run?" /></Field>
             </div>
-            <Field label="Bank name"><input className="input" value={form.bankName} onChange={(e) => set('bankName', e.target.value)} placeholder="GTBank" /></Field>
+            <Field label="Bank name"><input className="input" value={form.bankName} onChange={(e) => set('bankName', e.target.value)} placeholder="Bank name" /></Field>
             <Field label="Account number"><input className="input" inputMode="numeric" value={form.bankAccountNumber} onChange={(e) => set('bankAccountNumber', e.target.value)} placeholder="10 digits" /></Field>
-            <Field label="Account name"><input className="input" value={form.bankAccountName} onChange={(e) => set('bankAccountName', e.target.value)} placeholder="As it appears at the bank" /></Field>
-            <Field label={editing === 'new' ? 'Password *' : 'New password (blank = keep)'}
-              hint={demo ? undefined : 'Supabase mode: creates their login via register-then-promote. Requires email confirmation OFF in Supabase Auth.'}>
-              <input className="input" type="text" value={form.password} onChange={(e) => set('password', e.target.value)} placeholder="Share this with the admin" autoComplete="off" />
-            </Field>
+            <div className="sm:col-span-2">
+              <Field label="Account name"><input className="input" value={form.bankAccountName} onChange={(e) => set('bankAccountName', e.target.value)} placeholder="As it appears at the bank" /></Field>
+            </div>
             {error && <p className="rounded-2xl bg-[#1a1a1a] px-4 py-3 text-sm font-semibold text-white sm:col-span-2" role="alert">{error}</p>}
             <div className="flex gap-3 sm:col-span-2">
               <button type="button" className="btn btn-ghost flex-1" onClick={() => setEditing(null)}>Cancel</button>
-              <button className="btn btn-primary flex-1" disabled={busy}>{busy ? 'Saving…' : editing === 'new' ? 'Create admin' : 'Save changes'}</button>
+              <button className="btn btn-primary flex-1" disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button>
             </div>
           </form>
         </Modal>
@@ -311,12 +387,11 @@ function GlobalSettings() {
       </form>
       <div className="space-y-5">
         <section className="card p-6">
-          <h2 className="text-lg font-extrabold">How admin creation works</h2>
+          <h2 className="text-lg font-extrabold">How admin promotion works</h2>
           <p className="mt-2 text-sm leading-relaxed text-[#a1a1aa]">{state.settings.adminRegistrationNote}</p>
           <p className="mt-2 text-sm leading-relaxed text-[#a1a1aa]">
-            {demo
-              ? 'Demo mode: new admins are stored in this browser with the password you set. Sign out and sign in as them to see their isolated dashboard.'
-              : 'Supabase mode: creating an admin registers their login (username@thetakeover.local) and promotes it with a profile + admin row. This needs “Confirm email” turned OFF in Supabase Auth, since there is no service-role key in the frontend. See README.'}
+            The user signs up first as a customer. Then in Admins, search their email and press Promote to admin.
+            They log in again, set their bank details, and create events. You can also create your own events under My events.
           </p>
         </section>
         {demo && (

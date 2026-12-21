@@ -119,7 +119,7 @@ const blankEvent: EventInput = {
   flyerUrl: '', gradient: GRADIENTS[0], status: 'draft',
 }
 
-function MyEvents({ adminId }: { adminId: string }) {
+export function MyEvents({ adminId }: { adminId: string }) {
   const { state, saveEvent, deleteEvent, saveCategory, deleteCategory, uploadImage, toast, confirm } = useStore()
   const myEvents = state.events.filter((e) => e.adminId === adminId)
     .sort((a, b) => +new Date(a.startsAt) - +new Date(b.startsAt))
@@ -371,7 +371,7 @@ function Categories({ adminId, event, saveCategory, deleteCategory }: {
 }
 
 /* ---------------- Orders / customers / tickets / reports / settings ---------------- */
-function MyOrders({ adminId }: { adminId: string }) {
+export function MyOrders({ adminId }: { adminId: string }) {
   const { state } = useStore()
   const [filter, setFilter] = useState('all')
   const orders = state.orders.filter((o) => o.adminId === adminId && (filter === 'all' || o.status === filter))
@@ -534,7 +534,7 @@ function Reports({ adminId }: { adminId: string }) {
   )
 }
 
-function MySettings({ adminId }: { adminId: string }) {
+export function MySettings({ adminId }: { adminId: string }) {
   const { state, updateProfile, toast } = useStore()
   const me = state.admins.find((a) => a.id === adminId)!
   const [form, setForm] = useState({

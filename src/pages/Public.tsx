@@ -23,7 +23,7 @@ export function HomePage() {
   const published = state.events.filter((e) => e.status === 'published')
     .sort((a, b) => +new Date(a.startsAt) - +new Date(b.startsAt))
   const cities = [...new Set(published.map((e) => e.city))].sort()
-  const organisers = state.admins.filter((a) => a.role === 'admin' && a.status === 'active')
+  const organisers = state.admins.filter((a) => a.role !== 'customer' && a.slug && a.status === 'active')
   const now = Date.now()
   const inWhen = (iso: string) => {
     const t = +new Date(iso)
@@ -254,7 +254,7 @@ export function HomePage() {
 export function AdminPage() {
   const { slug } = useParams()
   const { state, loading, toast } = useStore()
-  const admin = state.admins.find((a) => a.slug === slug && a.role === 'admin')
+  const admin = state.admins.find((a) => a.slug === slug && a.role !== 'customer')
   if (loading) return <div className="py-10"><Skeletons count={3} /></div>
   if (!admin) return <NotFoundPage />
   const events = state.events
@@ -320,7 +320,7 @@ export function EventPage() {
   const isCustomer = currentUser?.role === 'customer'
   useEffect(() => {
     if (isCustomer && currentUser) {
-      setName((n) => n || currentUser.displayName)
+      // Name intentionally starts empty — no suggested/prefilled name.
       setEmail(currentUser.email)
     }
   }, [isCustomer, currentUser])
@@ -769,7 +769,7 @@ export function ContactPage() {
         <div className="card p-5">
           <Phone className="text-white" aria-hidden />
           <h2 className="mt-2 font-extrabold">Organisers on the platform</h2>
-          <p className="mt-1 text-sm text-[#a1a1aa]">{state.admins.filter((a) => a.role === 'admin').length} independent organisers, each reachable via their page.</p>
+          <p className="mt-1 text-sm text-[#a1a1aa]">{state.admins.filter((a) => a.role !== 'customer').length} independent organisers, each reachable via their page.</p>
         </div>
       </div>
       {sent ? (

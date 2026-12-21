@@ -124,7 +124,6 @@ export default function Scanner({ adminId }: { adminId: string }) {
             </Field>
           </div>
           <button className="btn btn-primary mt-4 w-full">Validate & check in</button>
-          <p className="mt-3 text-xs text-[#a1a1aa]">Demo: try <code className="font-mono font-bold">TKT-DEMO-0001</code> as EKSUbro (valid), then scan it again to see “already used”.</p>
         </form>
 
         {result && (
