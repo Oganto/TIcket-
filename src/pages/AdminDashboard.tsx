@@ -65,7 +65,7 @@ function Overview({ adminId }: { adminId: string }) {
         <div>
           <p className="label !mb-1">Your public page</p>
           <p className="font-extrabold">thetakeover.fun/{me.slug}</p>
-          <p className="text-sm text-[#7a5c6b]">Share this link — customers see only your events and pay your bank account.</p>
+          <p className="text-sm text-[#5c5c5c]">Share this link — customers see only your events and pay your bank account.</p>
         </div>
         <div className="flex gap-2">
           <button className="btn btn-ghost btn-sm" onClick={async () => { await navigator.clipboard.writeText(link).catch(() => {}); toast('Your organiser link was copied.') }}>
@@ -90,11 +90,11 @@ function Overview({ adminId }: { adminId: string }) {
         <section className="card p-6">
           <h2 className="text-lg font-extrabold">Needs attention</h2>
           {myOrders.filter((o) => o.status === 'pending').length === 0 ? (
-            <p className="mt-3 text-sm leading-relaxed text-[#7a5c6b]">No pending payments. When customers upload proof, they will queue here for verification.</p>
+            <p className="mt-3 text-sm leading-relaxed text-[#5c5c5c]">No pending payments. When customers upload proof, they will queue here for verification.</p>
           ) : (
             <ul className="mt-3 space-y-3">
               {myOrders.filter((o) => o.status === 'pending').slice(0, 5).map((o) => (
-                <li key={o.id} className="flex items-center justify-between gap-3 rounded-2xl bg-[#fff7e6] px-4 py-3 text-sm">
+                <li key={o.id} className="flex items-center justify-between gap-3 rounded-2xl bg-[#f4f4f4] px-4 py-3 text-sm">
                   <span><strong className="font-mono">{o.reference}</strong> · {o.customerName}</span>
                   <strong>{ngn(o.total)}</strong>
                 </li>
@@ -103,7 +103,7 @@ function Overview({ adminId }: { adminId: string }) {
           )}
           <Link to="/dashboard/orders" className="btn btn-ghost btn-sm mt-4">Review orders</Link>
           {!me.bankAccountNumber && (
-            <p className="mt-4 rounded-2xl bg-[#fef2f2] px-4 py-3 text-sm font-semibold text-[#b42318]">
+            <p className="mt-4 rounded-2xl bg-[#f4f4f4] px-4 py-3 text-sm font-semibold text-[#0a0a0a]">
               You have no bank details saved — customers cannot pay you yet. Add them in Settings.
             </p>
           )}
@@ -152,7 +152,7 @@ function MyEvents({ adminId }: { adminId: string }) {
   return (
     <div>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-xl text-sm leading-relaxed text-[#7a5c6b]">Your events only — no other organiser can see or edit these. Publish when the flyer, details and ticket categories are ready.</p>
+        <p className="max-w-xl text-sm leading-relaxed text-[#5c5c5c]">Your events only — no other organiser can see or edit these. Publish when the flyer, details and ticket categories are ready.</p>
         <button className="btn btn-primary" onClick={() => open('new')}><Plus size={16} aria-hidden /> Create event</button>
       </div>
       {myEvents.length === 0 ? (
@@ -168,8 +168,8 @@ function MyEvents({ adminId }: { adminId: string }) {
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <h3 className="text-lg font-extrabold">{e.title}</h3>
-                      <p className="mt-0.5 text-sm text-[#7a5c6b]">{fmtDateTime(e.startsAt)} · {e.venue}, {e.city}</p>
-                      <p className="text-xs text-[#7a5c6b]">/event/{e.slug}</p>
+                      <p className="mt-0.5 text-sm text-[#5c5c5c]">{fmtDateTime(e.startsAt)} · {e.venue}, {e.city}</p>
+                      <p className="text-xs text-[#5c5c5c]">/event/{e.slug}</p>
                     </div>
                     <StatusPill status={e.status} />
                   </div>
@@ -230,25 +230,25 @@ function MyEvents({ adminId }: { adminId: string }) {
                   catch (err) { toast(err instanceof Error ? err.message : 'Upload failed.', 'error') }
                 }} />
               {form.flyerUrl ? (
-                <div className="overflow-hidden rounded-2xl border border-[#f3dde2]">
+                <div className="overflow-hidden rounded-2xl border border-[#e3e3e3]">
                   <img src={form.flyerUrl} alt="Event flyer preview" className="max-h-52 w-full object-cover" />
                   <div className="flex justify-between bg-white px-4 py-2.5 text-sm">
-                    <button type="button" className="font-bold text-[#b0124f]" onClick={() => flyerRef.current?.click()}>Change flyer</button>
-                    <button type="button" className="font-bold text-[#7a5c6b]" onClick={() => set('flyerUrl', '')}>Use gradient cover instead</button>
+                    <button type="button" className="font-bold text-[#0a0a0a]" onClick={() => flyerRef.current?.click()}>Change flyer</button>
+                    <button type="button" className="font-bold text-[#5c5c5c]" onClick={() => set('flyerUrl', '')}>Use poster cover instead</button>
                   </div>
                 </div>
               ) : (
                 <>
                   <button type="button" onClick={() => flyerRef.current?.click()}
-                    className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[#f3c6d6] bg-white px-4 py-5 text-sm font-semibold text-[#7a5c6b] hover:border-[#e91e63] hover:text-[#b0124f]">
+                    className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[#d4d4d4] bg-white px-4 py-5 text-sm font-semibold text-[#5c5c5c] hover:border-[#0a0a0a] hover:text-[#0a0a0a]">
                     <Upload size={18} aria-hidden /> Upload flyer image (optional)
                   </button>
                   <div className="mt-3 flex items-center gap-2">
-                    <span className="text-xs font-bold uppercase tracking-wider text-[#7a5c6b]">Or gradient</span>
+                    <span className="text-xs font-bold uppercase tracking-wider text-[#5c5c5c]">Or poster shade</span>
                     {GRADIENTS.map((g) => (
-                      <button key={g} type="button" aria-label="Choose gradient cover" aria-pressed={form.gradient === g}
+                      <button key={g} type="button" aria-label="Choose poster shade" aria-pressed={form.gradient === g}
                         onClick={() => set('gradient', g)}
-                        className={`h-9 w-9 rounded-full ${form.gradient === g ? 'ring-2 ring-[#e91e63] ring-offset-2' : ''}`}
+                        className={`h-9 w-9 border border-black ${form.gradient === g ? 'ring-2 ring-[#0a0a0a] ring-offset-2' : ''}`}
                         style={{ background: g }} />
                     ))}
                   </div>
@@ -261,7 +261,7 @@ function MyEvents({ adminId }: { adminId: string }) {
                 <option value="published">Published — live for customers</option>
               </select>
             </Field>
-            {error && <p className="rounded-2xl bg-[#fef2f2] px-4 py-3 text-sm font-semibold text-[#b42318] sm:col-span-2" role="alert">{error}</p>}
+            {error && <p className="rounded-2xl bg-[#f4f4f4] px-4 py-3 text-sm font-semibold text-[#0a0a0a] sm:col-span-2" role="alert">{error}</p>}
             <div className="flex gap-3 sm:col-span-2">
               <button type="button" className="btn btn-ghost flex-1" onClick={() => setEditing(null)}>Cancel</button>
               <button className="btn btn-primary flex-1" disabled={busy}>{busy ? 'Saving…' : editing === 'new' ? 'Create event' : 'Save event'}</button>
@@ -311,23 +311,23 @@ function Categories({ adminId, event, saveCategory, deleteCategory }: {
   }
 
   return (
-    <div className="mt-5 border-t border-[#faf0f3] pt-4">
+    <div className="mt-5 border-t border-[#f5f5f5] pt-4">
       <div className="flex items-center justify-between gap-2">
         <h4 className="font-extrabold">Ticket categories</h4>
         <button className="btn btn-ghost btn-sm" onClick={() => open('new')}><Plus size={14} aria-hidden /> Add category</button>
       </div>
       {cats.length === 0 ? (
-        <p className="mt-2 text-sm text-[#7a5c6b]">No categories yet — customers cannot buy until you add at least one (e.g. Regular, VIP, Table).</p>
+        <p className="mt-2 text-sm text-[#5c5c5c]">No categories yet — customers cannot buy until you add at least one (e.g. Regular, VIP, Table).</p>
       ) : (
         <ul className="mt-3 space-y-2">
           {cats.map((c) => {
             const sold = state.orders.filter((o) => o.categoryId === c.id && o.status !== 'rejected')
               .reduce((n, o) => n + o.quantity, 0)
             return (
-              <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#fff9f2] px-4 py-3 text-sm">
+              <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#ffffff] px-4 py-3 text-sm">
                 <span>
                   <strong>{c.name}</strong> · {ngn(c.price)}
-                  <span className="block text-xs text-[#7a5c6b]">
+                  <span className="block text-xs text-[#5c5c5c]">
                     {sold}/{c.quantity} sold or reserved · max {c.maxPerOrder}/order
                     {c.saleEnd ? ` · sales end ${fmtDate(c.saleEnd)}` : ''}
                   </span>
@@ -358,7 +358,7 @@ function Categories({ adminId, event, saveCategory, deleteCategory }: {
             <div className="sm:col-span-2">
               <Field label="Description"><input className="input" value={form.description} onChange={(e) => set('description', e.target.value)} placeholder="What does this ticket include?" /></Field>
             </div>
-            {error && <p className="rounded-2xl bg-[#fef2f2] px-4 py-3 text-sm font-semibold text-[#b42318] sm:col-span-2" role="alert">{error}</p>}
+            {error && <p className="rounded-2xl bg-[#f4f4f4] px-4 py-3 text-sm font-semibold text-[#0a0a0a] sm:col-span-2" role="alert">{error}</p>}
             <div className="flex gap-3 sm:col-span-2">
               <button type="button" className="btn btn-ghost flex-1" onClick={() => setEditing(null)}>Cancel</button>
               <button className="btn btn-primary flex-1" disabled={busy}>{busy ? 'Saving…' : 'Save category'}</button>
@@ -386,7 +386,7 @@ function MyOrders({ adminId }: { adminId: string }) {
           </button>
         ))}
       </div>
-      <p className="mb-4 text-sm text-[#7a5c6b]">Check each proof against your bank alert, then approve to issue QR tickets instantly, or reject with a reason the customer will see.</p>
+      <p className="mb-4 text-sm text-[#5c5c5c]">Check each proof against your bank alert, then approve to issue QR tickets instantly, or reject with a reason the customer will see.</p>
       <OrdersTable orders={orders} />
     </div>
   )
@@ -417,7 +417,7 @@ function Customers({ adminId }: { adminId: string }) {
             <tbody>
               {rows.map((r) => (
                 <tr key={r.email}>
-                  <td><span className="font-semibold">{r.name}</span><span className="block text-xs text-[#7a5c6b]">{r.email}</span></td>
+                  <td><span className="font-semibold">{r.name}</span><span className="block text-xs text-[#5c5c5c]">{r.email}</span></td>
                   <td>{r.phone}</td><td>{r.orders}</td><td>{r.tickets}</td><td className="font-bold">{ngn(r.spent)}</td>
                 </tr>
               ))}
@@ -458,7 +458,7 @@ function MyTickets({ adminId }: { adminId: string }) {
                     <td className="font-mono font-bold">{t.code}</td>
                     <td>{ev?.title ?? '—'}</td>
                     <td>{cat?.name ?? '—'}</td>
-                    <td>{order?.customerName ?? '—'}<span className="block text-xs text-[#7a5c6b]">{order?.reference}</span></td>
+                    <td>{order?.customerName ?? '—'}<span className="block text-xs text-[#5c5c5c]">{order?.reference}</span></td>
                     <td><StatusPill status={t.status} /></td>
                     <td>{t.checkedInAt ? fmtDateTime(t.checkedInAt) : '—'}</td>
                     <td><button className="btn btn-ghost btn-sm" onClick={() => setViewing(t.id)}>View QR</button></td>
@@ -475,7 +475,7 @@ function MyTickets({ adminId }: { adminId: string }) {
             <QrImage value={ticket.code} size={210} />
             <p className="mt-3 font-mono font-extrabold">{ticket.code}</p>
             <div className="mt-2"><StatusPill status={ticket.status} /></div>
-            <p className="mt-3 text-sm text-[#7a5c6b]">This is the same QR the customer sees. Scanning it at the door marks it used.</p>
+            <p className="mt-3 text-sm text-[#5c5c5c]">This is the same QR the customer sees. Scanning it at the door marks it used.</p>
           </div>
         </Modal>
       )}
@@ -527,7 +527,7 @@ function Reports({ adminId }: { adminId: string }) {
               </tbody>
             </table>
           </div>
-          {myCats.length === 0 && <p className="mt-2 text-sm text-[#7a5c6b]">Add ticket categories to an event to see category sales.</p>}
+          {myCats.length === 0 && <p className="mt-2 text-sm text-[#5c5c5c]">Add ticket categories to an event to see category sales.</p>}
         </section>
       </div>
     </div>
@@ -555,7 +555,7 @@ function MySettings({ adminId }: { adminId: string }) {
   return (
     <form onSubmit={submit} className="card max-w-2xl space-y-4 p-6">
       <h2 className="text-lg font-extrabold">Profile & bank details</h2>
-      <p className="text-sm leading-relaxed text-[#7a5c6b]">
+      <p className="text-sm leading-relaxed text-[#5c5c5c]">
         Customers transfer ticket money directly to this account. Double-check the account number —
         a wrong digit sends your sales to a stranger.
       </p>
@@ -575,7 +575,7 @@ function MySettings({ adminId }: { adminId: string }) {
           <Field label="Account name"><input className="input" value={form.bankAccountName} onChange={(e) => set('bankAccountName', e.target.value)} placeholder="As it appears at the bank" /></Field>
         </div>
       </div>
-      {error && <p className="rounded-2xl bg-[#fef2f2] px-4 py-3 text-sm font-semibold text-[#b42318]" role="alert">{error}</p>}
+      {error && <p className="rounded-2xl bg-[#f4f4f4] px-4 py-3 text-sm font-semibold text-[#0a0a0a]" role="alert">{error}</p>}
       <button className="btn btn-primary w-full" disabled={busy}>{busy ? 'Saving…' : 'Save settings'}</button>
     </form>
   )

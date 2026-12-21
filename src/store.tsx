@@ -634,8 +634,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       {children}
       <div className="fixed bottom-5 left-1/2 z-[90] flex w-[min(430px,calc(100vw-24px))] -translate-x-1/2 flex-col gap-2" role="status" aria-live="polite">
         {toasts.map((t) => (
-          <div key={t.id} className={`toast rounded-2xl px-4 py-3 text-sm font-semibold shadow-xl ${
-            t.kind === 'error' ? 'bg-[#b42318] text-white' : t.kind === 'info' ? 'bg-[#2e1a24] text-white' : 'bg-[#067647] text-white'
+          <div key={t.id} className={`toast border-2 border-black px-4 py-3 text-sm font-semibold shadow-[5px_5px_0_rgba(0,0,0,.25)] ${
+            t.kind === 'error' ? 'bg-[#0a0a0a] text-white' : t.kind === 'info' ? 'bg-[#0a0a0a] text-white' : 'bg-[#0a0a0a] text-white'
           }`}>{t.msg}</div>
         ))}
       </div>
@@ -643,7 +643,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         <div className="fixed inset-0 z-[95] flex items-end justify-center bg-black/40 p-4 sm:items-center" role="dialog" aria-modal="true" aria-label={confirmState.title}>
           <div className="modal-panel card w-full max-w-md p-6">
             <h2 className="text-lg font-extrabold">{confirmState.title}</h2>
-            <p className="mt-2 text-sm leading-relaxed text-[#7a5c6b]">{confirmState.body}</p>
+            <p className="mt-2 text-sm leading-relaxed text-[#5c5c5c]">{confirmState.body}</p>
             <div className="mt-5 flex gap-3">
               <button className="btn btn-ghost flex-1" onClick={() => { confirmResolver.current?.(false); setConfirmState(null) }}>Cancel</button>
               <button className="btn btn-primary flex-1" autoFocus onClick={() => { confirmResolver.current?.(true); setConfirmState(null) }}>{confirmState.label}</button>

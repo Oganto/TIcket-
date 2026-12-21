@@ -7,16 +7,16 @@ import { useStore } from '../store'
 import type { EventItem } from '../types'
 import { fmtDate, fmtTime, initials, ngn } from '../utils'
 
-export function Logo() {
+export function Logo({ inverse = false }: { inverse?: boolean }) {
   const { state } = useStore()
   return (
     <Link to="/" className="flex items-center gap-2.5" aria-label={`${state.settings.platformName} home`}>
-      <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-[#ff6b4a] to-[#e91e63] text-white shadow-lg shadow-pink-500/25">
-        <Ticket size={20} aria-hidden />
+      <span className={`flex h-11 w-11 items-center justify-center ${inverse ? 'bg-white text-black' : 'bg-black text-white'}`}>
+        <Ticket size={21} aria-hidden />
       </span>
       <span className="leading-none">
-        <span className="block text-[17px] font-extrabold tracking-tight">{state.settings.platformName}</span>
-        <span className="block text-[10px] font-bold uppercase tracking-[.22em] text-[#b0124f]">thetakeover.fun</span>
+        <span className="display block text-[21px]">{state.settings.platformName}</span>
+        <span className={`mono mt-0.5 block text-[10px] font-bold uppercase tracking-[.18em] ${inverse ? 'text-[#a3a3a3]' : 'text-[#5c5c5c]'}`}>thetakeover.fun</span>
       </span>
     </Link>
   )
@@ -26,8 +26,8 @@ export function Header() {
   const { currentUser, logout, toast } = useStore()
   const navigate = useNavigate()
   return (
-    <header className="sticky top-0 z-40 border-b border-[#f3dde2]/80 bg-[#fff9f2]/90 backdrop-blur-xl">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
+    <header className="sticky top-0 z-40 border-b-2 border-black bg-white/95 backdrop-blur">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <Logo />
         <nav className="pill-bar hidden md:flex" aria-label="Main">
           <NavLink to="/" end className={({ isActive }) => `navlink ${isActive ? 'active' : ''}`}>Events</NavLink>
@@ -69,11 +69,11 @@ export function Header() {
 export function Footer() {
   const { state, demo } = useStore()
   return (
-    <footer className="mt-20 border-t border-[#f3dde2] bg-white/70">
-      <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:grid-cols-3">
+    <footer className="mt-24 bg-black text-white">
+      <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:grid-cols-3 sm:px-6">
         <div>
-          <Logo />
-          <p className="mt-3 max-w-xs text-sm leading-relaxed text-[#7a5c6b]">
+          <Logo inverse />
+          <p className="mt-4 max-w-xs text-sm leading-relaxed text-[#c9c9c9]">
             One platform, many independent organisers. Every event, payment and ticket is tied to its organiser.
           </p>
           {demo && <span className="chip mt-3">Demo mode — sample data, stored in your browser</span>}
@@ -81,20 +81,20 @@ export function Footer() {
         <nav aria-label="Platform">
           <h3 className="label">Platform</h3>
           <ul className="space-y-2 text-sm font-semibold">
-            <li><Link className="hover:text-[#e91e63]" to="/">Browse events</Link></li>
-            <li><Link className="hover:text-[#e91e63]" to="/how-it-works">How it works</Link></li>
-            <li><Link className="hover:text-[#e91e63]" to="/order-lookup">Find my ticket</Link></li>
-            <li><Link className="hover:text-[#e91e63]" to="/login">Organiser login</Link></li>
+            <li><Link className="hover:underline hover:underline-offset-4" to="/">Browse events</Link></li>
+            <li><Link className="hover:underline hover:underline-offset-4" to="/how-it-works">How it works</Link></li>
+            <li><Link className="hover:underline hover:underline-offset-4" to="/order-lookup">Find my ticket</Link></li>
+            <li><Link className="hover:underline hover:underline-offset-4" to="/login">Organiser login</Link></li>
           </ul>
         </nav>
         <nav aria-label="Legal">
           <h3 className="label">Legal</h3>
           <ul className="space-y-2 text-sm font-semibold">
-            <li><Link className="hover:text-[#e91e63]" to="/terms">Terms</Link></li>
-            <li><Link className="hover:text-[#e91e63]" to="/privacy">Privacy</Link></li>
-            <li><Link className="hover:text-[#e91e63]" to="/contact">Contact</Link></li>
+            <li><Link className="hover:underline hover:underline-offset-4" to="/terms">Terms</Link></li>
+            <li><Link className="hover:underline hover:underline-offset-4" to="/privacy">Privacy</Link></li>
+            <li><Link className="hover:underline hover:underline-offset-4" to="/contact">Contact</Link></li>
           </ul>
-          <p className="mt-4 text-xs text-[#7a5c6b]">© {new Date().getFullYear()} {state.settings.platformName} · thetakeover.fun</p>
+          <p className="mono mt-6 text-xs text-[#8a8a8a]">© {new Date().getFullYear()} {state.settings.platformName} · thetakeover.fun</p>
         </nav>
       </div>
     </footer>
@@ -108,28 +108,35 @@ export function Layout({ children }: { children: ReactNode }) {
       <a href="#main" className="skip-link">Skip to content</a>
       <Header />
       {state.settings.maintenance && (
-        <div className="bg-[#fff7e6] px-4 py-2.5 text-center text-sm font-semibold text-[#9a6200]" role="status">
+        <div className="bg-black px-4 py-2.5 text-center text-sm font-semibold text-white" role="status">
           Scheduled maintenance is on — ticket sales may be paused briefly.
         </div>
       )}
-      <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-4">{children}</main>
+      <main id="main" className="mx-auto w-full max-w-7xl flex-1 px-4 sm:px-6">{children}</main>
       <Footer />
     </div>
   )
 }
 
-export function EventCover({ ev, className = 'h-44' }: { ev: EventItem; className?: string }) {
+export function EventCover({ ev, className = 'h-52' }: { ev: EventItem; className?: string }) {
   if (ev.flyerUrl) {
-    return <img src={ev.flyerUrl} alt={`${ev.title} flyer`} className={`${className} w-full object-cover`} loading="lazy" />
+    return (
+      <div className={`${className} relative w-full overflow-hidden bg-black`}>
+        <img src={ev.flyerUrl} alt={`${ev.title} flyer`} className="h-full w-full object-cover grayscale transition duration-500 group-hover:scale-[1.03] group-hover:grayscale-0" loading="lazy" />
+      </div>
+    )
   }
+  const variant = [...ev.id].reduce((n, c) => n + c.charCodeAt(0), 0) % 4
+  const light = variant === 1 || variant === 2
   return (
-    <div
-      className={`${className} relative flex w-full items-end overflow-hidden p-4`}
-      style={{ background: ev.gradient || 'linear-gradient(135deg,#ff6b4a,#e91e63)' }}
-      aria-hidden
-    >
-      <Ticket className="absolute -right-4 -top-4 rotate-12 text-white/20" size={120} />
-      <span className="relative text-lg font-extrabold leading-tight text-white drop-shadow">{ev.title}</span>
+    <div className={`${className} poster-pattern${variant ? `-${variant}` : ''} relative flex w-full flex-col justify-between overflow-hidden p-5`} aria-hidden>
+      <div className="flex items-start justify-between">
+        <span className={`mono text-[11px] font-bold uppercase tracking-[.18em] ${light ? 'text-black' : 'text-white'}`}>
+          {new Date(ev.startsAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}
+        </span>
+        <Ticket size={22} className={light ? 'text-black' : 'text-white'} />
+      </div>
+      <span className={`display text-3xl leading-[.92] ${light ? 'text-black' : 'text-white'}`}>{ev.title}</span>
     </div>
   )
 }
@@ -139,26 +146,27 @@ export function EventCard({ ev }: { ev: EventItem }) {
   const admin = state.admins.find((a) => a.id === ev.adminId)
   const cats = state.categories.filter((c) => c.eventId === ev.id)
   const from = cats.length ? Math.min(...cats.map((c) => c.price)) : null
+  const d = new Date(ev.startsAt)
   return (
-    <article className="card card-hover overflow-hidden">
+    <article className="group">
       <Link to={`/event/${ev.slug}`} className="block" aria-label={ev.title}>
-        <EventCover ev={ev} />
-        <div className="p-5">
-          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#b0124f]">
-            <CalendarDays size={14} aria-hidden /> {fmtDate(ev.startsAt)} · {fmtTime(ev.startsAt)}
-          </div>
-          <h3 className="mt-2 text-lg font-extrabold leading-snug">{ev.title}</h3>
-          <p className="mt-1.5 flex items-center gap-1.5 text-sm text-[#7a5c6b]">
-            <MapPin size={15} aria-hidden /> {ev.venue}, {ev.city}
-          </p>
-          <div className="mt-4 flex items-center justify-between gap-2">
-            <span className="flex items-center gap-2 text-sm font-semibold text-[#4a2f3d]">
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#fff1f2] text-[11px] font-extrabold text-[#b0124f]">
-                {initials(admin?.displayName ?? '?')}
-              </span>
-              {admin?.displayName ?? 'Organiser'}
+        <div className="overflow-hidden rounded-lg">
+          <EventCover ev={ev} />
+        </div>
+        <div className="flex gap-4 pt-4">
+          <div className="shrink-0 text-center">
+            <span className="display block text-3xl leading-none">{d.getDate()}</span>
+            <span className="mono block text-[11px] font-bold uppercase tracking-widest text-[#5c5c5c]">
+              {d.toLocaleDateString('en-GB', { month: 'short' })}
             </span>
-            {from !== null && <span className="chip">From {ngn(from)}</span>}
+          </div>
+          <div className="min-w-0 flex-1 border-l border-[#e3e3e3] pl-4">
+            <h3 className="text-[17px] font-bold leading-snug tracking-tight group-hover:underline group-hover:underline-offset-4">{ev.title}</h3>
+            <p className="mt-1 flex items-center gap-1.5 text-sm text-[#5c5c5c]">
+              <MapPin size={14} aria-hidden /> {ev.venue}, {ev.city}
+            </p>
+            <p className="mt-0.5 text-sm text-[#5c5c5c]">{fmtTime(ev.startsAt)} · {admin?.displayName ?? 'Organiser'}</p>
+            {from !== null && <p className="mono mt-2 text-sm font-bold">FROM {ngn(from)}</p>}
           </div>
         </div>
       </Link>
@@ -171,13 +179,13 @@ export function QrImage({ value, size = 180, label }: { value: string; size?: nu
   useEffect(() => {
     let alive = true
     import('qrcode')
-      .then((m) => m.default.toDataURL(value, { width: size * 2, margin: 1, color: { dark: '#2e1a24', light: '#ffffff' } }))
+      .then((m) => m.default.toDataURL(value, { width: size * 2, margin: 1, color: { dark: '#000000', light: '#ffffff' } }))
       .then((url) => { if (alive) setSrc(url) })
       .catch(() => { if (alive) setSrc('') })
     return () => { alive = false }
   }, [value, size])
   if (!src) return <div className="skeleton" style={{ width: size, height: size }} aria-label="Loading QR code" />
-  return <img src={src} width={size} height={size} alt={label ?? `QR code for ticket ${value}`} className="rounded-xl" />
+  return <img src={src} width={size} height={size} alt={label ?? `QR code for ticket ${value}`} className="border border-black" />
 }
 
 export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
@@ -204,7 +212,7 @@ export function Field({ label, children, hint }: { label: string; children: Reac
     <div>
       <span className="label">{label}</span>
       {children}
-      {hint && <p className="mt-1 text-xs text-[#7a5c6b]">{hint}</p>}
+      {hint && <p className="mt-1 text-xs text-[#5c5c5c]">{hint}</p>}
     </div>
   )
 }
@@ -214,10 +222,10 @@ export function Stat({ label, value, sub, icon }: { label: string; value: string
     <div className="card p-5">
       <div className="flex items-center justify-between gap-2">
         <span className="label !mb-0">{label}</span>
-        {icon && <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#fff1f2] text-[#b0124f]">{icon}</span>}
+        {icon && <span className="flex h-9 w-9 items-center justify-center border border-black bg-black text-white">{icon}</span>}
       </div>
-      <p className="mt-2 text-2xl font-extrabold tracking-tight">{value}</p>
-      {sub && <p className="mt-1 text-sm text-[#7a5c6b]">{sub}</p>}
+      <p className="display mt-3 text-4xl">{value}</p>
+      {sub && <p className="mt-1 text-sm text-[#5c5c5c]">{sub}</p>}
     </div>
   )
 }
@@ -225,11 +233,11 @@ export function Stat({ label, value, sub, icon }: { label: string; value: string
 export function Empty({ title, body, action }: { title: string; body: string; action?: ReactNode }) {
   return (
     <div className="card flex flex-col items-center px-6 py-12 text-center">
-      <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[#fff1f2] text-[#b0124f]">
+      <span className="flex h-14 w-14 items-center justify-center border-2 border-black bg-white text-black">
         <Search size={24} aria-hidden />
       </span>
-      <h3 className="mt-4 text-lg font-extrabold">{title}</h3>
-      <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-[#7a5c6b]">{body}</p>
+      <h3 className="display mt-5 text-2xl">{title}</h3>
+      <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-[#5c5c5c]">{body}</p>
       {action && <div className="mt-5">{action}</div>}
     </div>
   )
@@ -266,8 +274,8 @@ export function DashboardShell({
   return (
     <div className="py-8">
       <div className="rise">
-        <p className="eyebrow text-[#b0124f]">{subtitle}</p>
-        <h1 className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">{title}</h1>
+        <p className="eyebrow">{subtitle}</p>
+        <h1 className="display mt-2 text-5xl sm:text-6xl">{title}</h1>
       </div>
       <nav className="pill-bar mt-6" aria-label="Dashboard">
         {nav.map((n) => (

@@ -67,8 +67,8 @@ function Overview() {
               <tbody>
                 {admins.map((a) => (
                   <tr key={a.id}>
-                    <td><Link className="font-bold text-[#b0124f] hover:underline" to={`/${a.slug}`}>{a.displayName}</Link>
-                      <span className="block text-xs text-[#7a5c6b]">/{a.slug}</span></td>
+                    <td><Link className="font-bold text-[#0a0a0a] hover:underline" to={`/${a.slug}`}>{a.displayName}</Link>
+                      <span className="block text-xs text-[#5c5c5c]">/{a.slug}</span></td>
                     <td>{state.events.filter((e) => e.adminId === a.id).length}</td>
                     <td>{state.orders.filter((o) => o.adminId === a.id).length}</td>
                     <td className="font-bold">{ngn(approved.filter((o) => o.adminId === a.id).reduce((n, o) => n + o.total, 0))}</td>
@@ -125,7 +125,7 @@ function Admins() {
   return (
     <div>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-xl text-sm leading-relaxed text-[#7a5c6b]">
+        <p className="max-w-xl text-sm leading-relaxed text-[#5c5c5c]">
           Only you create admin accounts. Each admin gets their own login, public page at
           <strong> thetakeover.fun/their-slug</strong>, bank account and isolated dashboard.
         </p>
@@ -140,20 +140,20 @@ function Admins() {
             <article key={a.id} className="card p-6">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#ff6b4a] to-[#e91e63] font-extrabold text-white">{initials(a.displayName)}</span>
+                  <span className="flex h-12 w-12 items-center justify-center display border-2 border-black bg-white text-lg text-black">{initials(a.displayName)}</span>
                   <div>
                     <h3 className="font-extrabold">{a.displayName}</h3>
-                    <p className="text-sm text-[#7a5c6b]">@{a.username} · <Link className="font-semibold text-[#b0124f] hover:underline" to={`/${a.slug}`}>/{a.slug}</Link></p>
+                    <p className="text-sm text-[#5c5c5c]">@{a.username} · <Link className="font-semibold text-[#0a0a0a] hover:underline" to={`/${a.slug}`}>/{a.slug}</Link></p>
                   </div>
                 </div>
                 <StatusPill status={a.status} />
               </div>
               <dl className="mt-4 grid grid-cols-3 gap-3 text-center">
-                <div className="rounded-2xl bg-[#fff1f2] p-3"><dt className="label !mb-0">Events</dt><dd className="text-lg font-extrabold">{state.events.filter((e) => e.adminId === a.id).length}</dd></div>
-                <div className="rounded-2xl bg-[#fff1f2] p-3"><dt className="label !mb-0">Orders</dt><dd className="text-lg font-extrabold">{state.orders.filter((o) => o.adminId === a.id).length}</dd></div>
-                <div className="rounded-2xl bg-[#fff1f2] p-3"><dt className="label !mb-0">Revenue</dt><dd className="truncate text-lg font-extrabold">{ngn(state.orders.filter((o) => o.adminId === a.id && o.status === 'approved').reduce((n, o) => n + o.total, 0))}</dd></div>
+                <div className="rounded-2xl bg-[#f4f4f4] p-3"><dt className="label !mb-0">Events</dt><dd className="text-lg font-extrabold">{state.events.filter((e) => e.adminId === a.id).length}</dd></div>
+                <div className="rounded-2xl bg-[#f4f4f4] p-3"><dt className="label !mb-0">Orders</dt><dd className="text-lg font-extrabold">{state.orders.filter((o) => o.adminId === a.id).length}</dd></div>
+                <div className="rounded-2xl bg-[#f4f4f4] p-3"><dt className="label !mb-0">Revenue</dt><dd className="truncate text-lg font-extrabold">{ngn(state.orders.filter((o) => o.adminId === a.id && o.status === 'approved').reduce((n, o) => n + o.total, 0))}</dd></div>
               </dl>
-              <p className="mt-3 text-sm text-[#7a5c6b]">
+              <p className="mt-3 text-sm text-[#5c5c5c]">
                 {a.bankName ? `${a.bankName} · ${a.bankAccountNumber} · ${a.bankAccountName}` : 'No bank details yet'}
                 {a.email ? ` · ${a.email}` : ''}
               </p>
@@ -200,7 +200,7 @@ function Admins() {
               hint={demo ? undefined : 'Supabase mode: creates their login via register-then-promote. Requires email confirmation OFF in Supabase Auth.'}>
               <input className="input" type="text" value={form.password} onChange={(e) => set('password', e.target.value)} placeholder="Share this with the admin" autoComplete="off" />
             </Field>
-            {error && <p className="rounded-2xl bg-[#fef2f2] px-4 py-3 text-sm font-semibold text-[#b42318] sm:col-span-2" role="alert">{error}</p>}
+            {error && <p className="rounded-2xl bg-[#f4f4f4] px-4 py-3 text-sm font-semibold text-[#0a0a0a] sm:col-span-2" role="alert">{error}</p>}
             <div className="flex gap-3 sm:col-span-2">
               <button type="button" className="btn btn-ghost flex-1" onClick={() => setEditing(null)}>Cancel</button>
               <button className="btn btn-primary flex-1" disabled={busy}>{busy ? 'Saving…' : editing === 'new' ? 'Create admin' : 'Save changes'}</button>
@@ -231,8 +231,8 @@ function AllEvents() {
                 const admin = state.admins.find((a) => a.id === e.adminId)
                 return (
                   <tr key={e.id}>
-                    <td><Link className="font-bold text-[#b0124f] hover:underline" to={`/event/${e.slug}`}>{e.title}</Link>
-                      <span className="block text-xs text-[#7a5c6b]">/event/{e.slug}</span></td>
+                    <td><Link className="font-bold text-[#0a0a0a] hover:underline" to={`/event/${e.slug}`}>{e.title}</Link>
+                      <span className="block text-xs text-[#5c5c5c]">/event/{e.slug}</span></td>
                     <td>{admin?.displayName ?? '—'}</td>
                     <td>{fmtDate(e.startsAt)}</td>
                     <td>{e.city}</td>
@@ -289,7 +289,7 @@ function GlobalSettings() {
   return (
     <div className="grid gap-5 lg:grid-cols-2">
       <form onSubmit={submit} className="card space-y-4 p-6">
-        <h2 className="flex items-center gap-2 text-lg font-extrabold"><ShieldCheck className="text-[#b0124f]" aria-hidden /> Global settings</h2>
+        <h2 className="flex items-center gap-2 text-lg font-extrabold"><ShieldCheck className="text-[#0a0a0a]" aria-hidden /> Global settings</h2>
         <Field label="Platform name"><input className="input" value={form.platformName} onChange={(e) => setForm({ ...form, platformName: e.target.value })} /></Field>
         <Field label="Commission % (placeholder config)" hint="Stored for future automated payments. Manual bank transfer orders are not charged commission in v1.">
           <input className="input" type="number" min={0} max={100} step="0.5" value={form.commissionPercent}
@@ -299,12 +299,12 @@ function GlobalSettings() {
           <textarea className="input" rows={3} value={form.adminRegistrationNote}
             onChange={(e) => setForm({ ...form, adminRegistrationNote: e.target.value })} />
         </Field>
-        <label className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl bg-[#fff1f2] p-4">
+        <label className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl bg-[#f4f4f4] p-4">
           <span>
             <span className="block font-extrabold">Maintenance mode</span>
-            <span className="text-sm text-[#7a5c6b]">Shows a banner site-wide and pauses new orders.</span>
+            <span className="text-sm text-[#5c5c5c]">Shows a banner site-wide and pauses new orders.</span>
           </span>
-          <input type="checkbox" className="h-6 w-6 accent-[#e91e63]" checked={form.maintenance}
+          <input type="checkbox" className="h-6 w-6 accent-[#0a0a0a]" checked={form.maintenance}
             onChange={(e) => setForm({ ...form, maintenance: e.target.checked })} aria-label="Maintenance mode" />
         </label>
         <button className="btn btn-primary w-full" disabled={busy}>{busy ? 'Saving…' : 'Save settings'}</button>
@@ -312,8 +312,8 @@ function GlobalSettings() {
       <div className="space-y-5">
         <section className="card p-6">
           <h2 className="text-lg font-extrabold">How admin creation works</h2>
-          <p className="mt-2 text-sm leading-relaxed text-[#7a5c6b]">{state.settings.adminRegistrationNote}</p>
-          <p className="mt-2 text-sm leading-relaxed text-[#7a5c6b]">
+          <p className="mt-2 text-sm leading-relaxed text-[#5c5c5c]">{state.settings.adminRegistrationNote}</p>
+          <p className="mt-2 text-sm leading-relaxed text-[#5c5c5c]">
             {demo
               ? 'Demo mode: new admins are stored in this browser with the password you set. Sign out and sign in as them to see their isolated dashboard.'
               : 'Supabase mode: creating an admin registers their login (username@thetakeover.local) and promotes it with a profile + admin row. This needs “Confirm email” turned OFF in Supabase Auth, since there is no service-role key in the frontend. See README.'}
@@ -322,7 +322,7 @@ function GlobalSettings() {
         {demo && (
           <section className="card p-6">
             <h2 className="text-lg font-extrabold">Demo data</h2>
-            <p className="mt-2 text-sm leading-relaxed text-[#7a5c6b]">Reset everything in this browser back to the seeded Super Admin, 3 bloggers, events and orders.</p>
+            <p className="mt-2 text-sm leading-relaxed text-[#5c5c5c]">Reset everything in this browser back to the seeded Super Admin, 3 bloggers, events and orders.</p>
             <button className="btn btn-danger mt-4" onClick={async () => {
               if (await confirm('Reset demo data?', 'All changes made in this browser will be lost and the original seed restored.', 'Reset demo')) {
                 resetDemo(); toast('Demo data reset.', 'info')
