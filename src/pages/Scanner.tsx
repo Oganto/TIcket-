@@ -77,7 +77,7 @@ export default function Scanner({ adminId }: { adminId: string }) {
     <div className="grid gap-5 lg:grid-cols-2">
       <section className="card p-6">
         <h2 className="flex items-center gap-2 text-lg font-extrabold"><ScanLine className="text-[#0a0a0a]" aria-hidden /> Camera scanner</h2>
-        <p className="mt-1.5 text-sm leading-relaxed text-[#5c5c5c]">
+        <p className="mt-1.5 text-sm leading-relaxed text-[#454545]">
           Point the camera at a customer’s QR ticket. Valid tickets are marked used immediately and can never be admitted twice.
         </p>
         <div className="mt-4">
@@ -91,7 +91,7 @@ export default function Scanner({ adminId }: { adminId: string }) {
         <div className="relative mt-4 overflow-hidden border-2 border-black bg-black">
           <video ref={videoRef} className="aspect-[4/3] w-full object-cover" muted playsInline aria-label="Camera preview for QR scanning" />
           {!scanning && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-6 text-center text-white/85">
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-6 text-center text-white">
               <CameraOff size={34} aria-hidden />
               <p className="text-sm font-semibold">Camera is off</p>
             </div>
@@ -116,7 +116,7 @@ export default function Scanner({ adminId }: { adminId: string }) {
           onSubmit={(e) => { e.preventDefault(); void validate(manual); setManual('') }}
         >
           <h2 className="flex items-center gap-2 text-lg font-extrabold"><Keyboard className="text-[#0a0a0a]" aria-hidden /> Manual code entry</h2>
-          <p className="mt-1.5 text-sm text-[#5c5c5c]">No camera, cracked screen, dead battery — type the ticket code printed under the QR.</p>
+          <p className="mt-1.5 text-sm text-[#454545]">No camera, cracked screen, dead battery — type the ticket code printed under the QR.</p>
           <div className="mt-4">
             <Field label="Ticket code">
               <input className="input font-mono uppercase" value={manual} onChange={(e) => setManual(e.target.value)}
@@ -124,7 +124,7 @@ export default function Scanner({ adminId }: { adminId: string }) {
             </Field>
           </div>
           <button className="btn btn-primary mt-4 w-full">Validate & check in</button>
-          <p className="mt-3 text-xs text-[#5c5c5c]">Demo: try <code className="font-mono font-bold">TKT-DEMO-0001</code> as EKSUbro (valid), then scan it again to see “already used”.</p>
+          <p className="mt-3 text-xs text-[#454545]">Demo: try <code className="font-mono font-bold">TKT-DEMO-0001</code> as EKSUbro (valid), then scan it again to see “already used”.</p>
         </form>
 
         {result && (
@@ -146,7 +146,7 @@ export default function Scanner({ adminId }: { adminId: string }) {
 
         <section className="card p-6">
           <h2 className="text-lg font-extrabold">What the scanner checks</h2>
-          <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-[#5c5c5c]">
+          <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-[#454545]">
             <li>The ticket exists and belongs to you (tenant isolation).</li>
             <li>It is for the selected event, if you restricted scanning.</li>
             <li>Its order was approved as paid — pending orders have no valid ticket.</li>

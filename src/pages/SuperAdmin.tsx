@@ -68,7 +68,7 @@ function Overview() {
                 {admins.map((a) => (
                   <tr key={a.id}>
                     <td><Link className="font-bold text-[#0a0a0a] hover:underline" to={`/${a.slug}`}>{a.displayName}</Link>
-                      <span className="block text-xs text-[#5c5c5c]">/{a.slug}</span></td>
+                      <span className="block text-xs text-[#454545]">/{a.slug}</span></td>
                     <td>{state.events.filter((e) => e.adminId === a.id).length}</td>
                     <td>{state.orders.filter((o) => o.adminId === a.id).length}</td>
                     <td className="font-bold">{ngn(approved.filter((o) => o.adminId === a.id).reduce((n, o) => n + o.total, 0))}</td>
@@ -125,7 +125,7 @@ function Admins() {
   return (
     <div>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-xl text-sm leading-relaxed text-[#5c5c5c]">
+        <p className="max-w-xl text-sm leading-relaxed text-[#454545]">
           Only you create admin accounts. Each admin gets their own login, public page at
           <strong> thetakeover.fun/their-slug</strong>, bank account and isolated dashboard.
         </p>
@@ -143,7 +143,7 @@ function Admins() {
                   <span className="flex h-12 w-12 items-center justify-center display border-2 border-black bg-white text-lg text-black">{initials(a.displayName)}</span>
                   <div>
                     <h3 className="font-extrabold">{a.displayName}</h3>
-                    <p className="text-sm text-[#5c5c5c]">@{a.username} · <Link className="font-semibold text-[#0a0a0a] hover:underline" to={`/${a.slug}`}>/{a.slug}</Link></p>
+                    <p className="text-sm text-[#454545]">@{a.username} · <Link className="font-semibold text-[#0a0a0a] hover:underline" to={`/${a.slug}`}>/{a.slug}</Link></p>
                   </div>
                 </div>
                 <StatusPill status={a.status} />
@@ -153,7 +153,7 @@ function Admins() {
                 <div className="rounded-2xl bg-[#f4f4f4] p-3"><dt className="label !mb-0">Orders</dt><dd className="text-lg font-extrabold">{state.orders.filter((o) => o.adminId === a.id).length}</dd></div>
                 <div className="rounded-2xl bg-[#f4f4f4] p-3"><dt className="label !mb-0">Revenue</dt><dd className="truncate text-lg font-extrabold">{ngn(state.orders.filter((o) => o.adminId === a.id && o.status === 'approved').reduce((n, o) => n + o.total, 0))}</dd></div>
               </dl>
-              <p className="mt-3 text-sm text-[#5c5c5c]">
+              <p className="mt-3 text-sm text-[#454545]">
                 {a.bankName ? `${a.bankName} · ${a.bankAccountNumber} · ${a.bankAccountName}` : 'No bank details yet'}
                 {a.email ? ` · ${a.email}` : ''}
               </p>
@@ -232,7 +232,7 @@ function AllEvents() {
                 return (
                   <tr key={e.id}>
                     <td><Link className="font-bold text-[#0a0a0a] hover:underline" to={`/event/${e.slug}`}>{e.title}</Link>
-                      <span className="block text-xs text-[#5c5c5c]">/event/{e.slug}</span></td>
+                      <span className="block text-xs text-[#454545]">/event/{e.slug}</span></td>
                     <td>{admin?.displayName ?? '—'}</td>
                     <td>{fmtDate(e.startsAt)}</td>
                     <td>{e.city}</td>
@@ -302,7 +302,7 @@ function GlobalSettings() {
         <label className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl bg-[#f4f4f4] p-4">
           <span>
             <span className="block font-extrabold">Maintenance mode</span>
-            <span className="text-sm text-[#5c5c5c]">Shows a banner site-wide and pauses new orders.</span>
+            <span className="text-sm text-[#454545]">Shows a banner site-wide and pauses new orders.</span>
           </span>
           <input type="checkbox" className="h-6 w-6 accent-[#0a0a0a]" checked={form.maintenance}
             onChange={(e) => setForm({ ...form, maintenance: e.target.checked })} aria-label="Maintenance mode" />
@@ -312,8 +312,8 @@ function GlobalSettings() {
       <div className="space-y-5">
         <section className="card p-6">
           <h2 className="text-lg font-extrabold">How admin creation works</h2>
-          <p className="mt-2 text-sm leading-relaxed text-[#5c5c5c]">{state.settings.adminRegistrationNote}</p>
-          <p className="mt-2 text-sm leading-relaxed text-[#5c5c5c]">
+          <p className="mt-2 text-sm leading-relaxed text-[#454545]">{state.settings.adminRegistrationNote}</p>
+          <p className="mt-2 text-sm leading-relaxed text-[#454545]">
             {demo
               ? 'Demo mode: new admins are stored in this browser with the password you set. Sign out and sign in as them to see their isolated dashboard.'
               : 'Supabase mode: creating an admin registers their login (username@thetakeover.local) and promotes it with a profile + admin row. This needs “Confirm email” turned OFF in Supabase Auth, since there is no service-role key in the frontend. See README.'}
@@ -322,7 +322,7 @@ function GlobalSettings() {
         {demo && (
           <section className="card p-6">
             <h2 className="text-lg font-extrabold">Demo data</h2>
-            <p className="mt-2 text-sm leading-relaxed text-[#5c5c5c]">Reset everything in this browser back to the seeded Super Admin, 3 bloggers, events and orders.</p>
+            <p className="mt-2 text-sm leading-relaxed text-[#454545]">Reset everything in this browser back to the seeded Super Admin, 3 bloggers, events and orders.</p>
             <button className="btn btn-danger mt-4" onClick={async () => {
               if (await confirm('Reset demo data?', 'All changes made in this browser will be lost and the original seed restored.', 'Reset demo')) {
                 resetDemo(); toast('Demo data reset.', 'info')

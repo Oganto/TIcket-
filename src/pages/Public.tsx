@@ -42,7 +42,7 @@ export function HomePage() {
       <section className="border-b-2 border-black pb-12 pt-10 sm:pt-14">
         <div className="flex items-center justify-between gap-4">
           <p className="eyebrow rise">The Takeover — Events &amp; Tickets</p>
-          <p className="mono rise hidden text-xs font-bold uppercase tracking-widest text-[#5c5c5c] sm:block">{published.length} live now</p>
+          <p className="mono rise hidden text-xs font-bold uppercase tracking-widest text-[#454545] sm:block">{published.length} live now</p>
         </div>
         <h1 className="display rise rise-1 mt-6 text-[17vw] leading-[.84] sm:text-[104px] lg:text-[128px]">
           Your next<br />big night<br /><span className="gradient-word">starts here.</span>
@@ -63,11 +63,11 @@ export function HomePage() {
                 value={query} onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search events, venues, cities…"
                 aria-label="Search events"
-                className="min-w-0 flex-1 bg-transparent py-2 text-[15px] outline-none placeholder:text-[#8a8a8a]"
+                className="min-w-0 flex-1 bg-transparent py-2 text-[15px] outline-none placeholder:text-[#6f6f6f]"
               />
               <button className="btn btn-primary btn-sm shrink-0" type="submit">Search</button>
             </form>
-            <div className="rise rise-4 mono mt-6 flex flex-wrap gap-x-6 gap-y-2 text-[11px] font-bold uppercase tracking-[.16em] text-[#5c5c5c]">
+            <div className="rise rise-4 mono mt-6 flex flex-wrap gap-x-6 gap-y-2 text-[11px] font-bold uppercase tracking-[.16em] text-[#454545]">
               <span className="flex items-center gap-1.5"><ShieldCheck size={14} aria-hidden /> Verified QR entry</span>
               <span className="flex items-center gap-1.5"><Landmark size={14} aria-hidden /> Pay organisers directly</span>
               <span className="flex items-center gap-1.5"><Ticket size={14} aria-hidden /> Single-use tickets</span>
@@ -76,12 +76,12 @@ export function HomePage() {
 
           {/* The gesture: a physical ticket that tilts toward your cursor */}
           <div className="rise rise-2 hidden lg:block" aria-hidden onPointerMove={tilt} onPointerLeave={untilt}>
-            <div className="hero-ticket border-2 border-black bg-white shadow-[10px_10px_0_#0a0a0a]">
+            <div className="hero-ticket border-2 border-black bg-white shadow-[10px_10px_0_#0a0a0a]"><div className="gradient-rule" />
               <div className="flex items-start justify-between bg-black p-6 text-white">
                 <div>
-                  <p className="mono text-[11px] font-bold uppercase tracking-[.22em] text-[#a3a3a3]">Admit one</p>
+                  <p className="mono text-[11px] font-bold uppercase tracking-[.22em] text-[#d6d6d6]">Admit one</p>
                   <p className="display mt-2 text-3xl leading-[.92]">{featured?.title ?? 'The Takeover'}</p>
-                  <p className="mt-2 text-sm text-[#c9c9c9]">{featured ? `${fmtDate(featured.startsAt)} · ${featured.venue}, ${featured.city}` : 'thetakeover.fun'}</p>
+                  <p className="mt-2 text-sm text-[#e8e8e8]">{featured ? `${fmtDate(featured.startsAt)} · ${featured.venue}, ${featured.city}` : 'thetakeover.fun'}</p>
                 </div>
                 <Ticket size={30} />
               </div>
@@ -90,7 +90,7 @@ export function HomePage() {
                 <div>
                   <p className="label">Ticket code</p>
                   <p className="mono text-sm font-bold">TKT-••••-••••</p>
-                  <p className="mt-2 text-xs text-[#5c5c5c]">Unique. Single-use. Scanned at the door.</p>
+                  <p className="mt-2 text-xs text-[#454545]">Unique. Single-use. Scanned at the door.</p>
                 </div>
                 <QrCode size={68} strokeWidth={1.4} />
               </div>
@@ -116,7 +116,7 @@ export function HomePage() {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="eyebrow">Discover</p>
-            <h2 className="display mt-2 text-5xl">Upcoming events</h2>
+            <h2 className="display mt-2 text-5xl">Upcoming <span className="gradient-word">events</span></h2>
           </div>
           <div className="flex flex-wrap gap-2">
             <label className="sr-only" htmlFor="city-filter">Filter by city</label>
@@ -147,7 +147,7 @@ export function HomePage() {
       {organisers.length > 0 && (
         <section className="border-t-2 border-black py-12">
           <p className="eyebrow">Organisers</p>
-          <h2 className="display mt-2 text-5xl">Follow an organiser</h2>
+          <h2 className="display mt-2 text-5xl">Follow an <span className="gradient-word">organiser</span></h2>
           <div className="mt-8 border-t border-black">
             {organisers.map((a) => {
               const count = published.filter((e) => e.adminId === a.id).length
@@ -158,7 +158,7 @@ export function HomePage() {
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="display block truncate text-2xl sm:text-3xl">{a.displayName}</span>
-                    <span className="row-muted mono mt-1 block truncate text-xs uppercase tracking-widest text-[#5c5c5c]">
+                    <span className="row-muted mono mt-1 block truncate text-xs uppercase tracking-widest text-[#454545]">
                       thetakeover.fun/{a.slug} · {count} live event{count === 1 ? '' : 's'}
                     </span>
                   </span>
@@ -192,7 +192,7 @@ export function AdminPage() {
             {initials(admin.displayName)}
           </span>
           <h1 className="mt-4 display text-5xl">{admin.displayName}</h1>
-          {admin.bio && <p className="mt-2 max-w-2xl leading-relaxed text-white/90">{admin.bio}</p>}
+          {admin.bio && <p className="mt-2 max-w-2xl leading-relaxed text-white">{admin.bio}</p>}
           <div className="mt-5 flex flex-wrap items-center gap-2">
             <span className="mono rounded-full border border-white px-3 py-1.5 text-sm font-bold">thetakeover.fun/{admin.slug}</span>
             <button
@@ -297,7 +297,7 @@ export function EventPage() {
           <CheckCircle2 size={32} aria-hidden />
         </span>
         <h1 className="mt-5 display text-4xl">Order received</h1>
-        <p className="mt-3 leading-relaxed text-[#5c5c5c]">
+        <p className="mt-3 leading-relaxed text-[#454545]">
           Your payment proof is with <strong>{admin?.displayName}</strong> for verification.
           Once approved, your QR ticket{done.quantity > 1 ? 's' : ''} will appear under your order reference.
         </p>
@@ -310,10 +310,10 @@ export function EventPage() {
             <StatusPill status={done.status} />
           </div>
           <dl className="mt-4 grid gap-2 text-sm">
-            <div className="flex justify-between"><dt className="text-[#5c5c5c]">Event</dt><dd className="font-semibold">{ev.title}</dd></div>
-            <div className="flex justify-between"><dt className="text-[#5c5c5c]">Tickets</dt><dd className="font-semibold">{done.quantity} × {selected?.name}</dd></div>
-            <div className="flex justify-between"><dt className="text-[#5c5c5c]">Total paid</dt><dd className="font-semibold">{ngn(done.total)}</dd></div>
-            <div className="flex justify-between"><dt className="text-[#5c5c5c]">Email</dt><dd className="font-semibold">{done.customerEmail}</dd></div>
+            <div className="flex justify-between"><dt className="text-[#454545]">Event</dt><dd className="font-semibold">{ev.title}</dd></div>
+            <div className="flex justify-between"><dt className="text-[#454545]">Tickets</dt><dd className="font-semibold">{done.quantity} × {selected?.name}</dd></div>
+            <div className="flex justify-between"><dt className="text-[#454545]">Total paid</dt><dd className="font-semibold">{ngn(done.total)}</dd></div>
+            <div className="flex justify-between"><dt className="text-[#454545]">Email</dt><dd className="font-semibold">{done.customerEmail}</dd></div>
           </dl>
           <button
             className="btn btn-ghost mt-5 w-full"
@@ -371,10 +371,10 @@ export function EventPage() {
                 >
                   <span className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-lg font-extrabold">{c.name}</span>
-                    <span className="text-lg font-extrabold text-[#0a0a0a]">{ngn(c.price)}</span>
+                    <span className="gradient-ink text-lg font-extrabold">{ngn(c.price)}</span>
                   </span>
-                  {c.description && <span className="mt-1 block text-sm text-[#5c5c5c]">{c.description}</span>}
-                  <span className="mt-3 flex flex-wrap gap-2 text-xs font-semibold text-[#5c5c5c]">
+                  {c.description && <span className="mt-1 block text-sm text-[#454545]">{c.description}</span>}
+                  <span className="mt-3 flex flex-wrap gap-2 text-xs font-semibold text-[#454545]">
                     <span className="chip !bg-white">
                       {st === 'open' ? `${left} left` : st === 'soldout' ? 'Sold out' : st === 'soon' ? `Opens ${fmtDateTime(c.saleStart)}` : 'Sales closed'}
                     </span>
@@ -392,13 +392,13 @@ export function EventPage() {
           <form onSubmit={submit} className="card p-6" aria-label="Buy tickets">
             <h2 className="flex items-center gap-2 text-xl font-extrabold"><Ticket className="text-[#0a0a0a]" aria-hidden /> Buy tickets</h2>
             {!selected ? (
-              <p className="mt-3 text-sm text-[#5c5c5c]">Tickets are not on sale for this event yet.</p>
+              <p className="mt-3 text-sm text-[#454545]">Tickets are not on sale for this event yet.</p>
             ) : (
               <>
                 <div className="mt-4 flex items-center justify-between rounded-2xl bg-[#f4f4f4] p-4">
                   <div>
                     <p className="font-extrabold">{selected.name}</p>
-                    <p className="text-sm text-[#5c5c5c]">{ngn(selected.price)} each</p>
+                    <p className="text-sm text-[#454545]">{ngn(selected.price)} each</p>
                   </div>
                   <div className="flex items-center gap-2">
                     <button type="button" className="icon-btn !h-10 !w-10" aria-label="Decrease quantity"
@@ -408,7 +408,7 @@ export function EventPage() {
                       onClick={() => setQty((q) => Math.min(maxQty, q + 1))}><Plus size={16} aria-hidden /></button>
                   </div>
                 </div>
-                <p className="mt-3 flex justify-between text-base"><span className="text-[#5c5c5c]">Total</span><strong className="text-xl">{ngn(total)}</strong></p>
+                <p className="mt-3 flex justify-between text-base"><span className="text-[#454545]">Total</span><strong className="gradient-ink text-xl">{ngn(total)}</strong></p>
 
                 <div className="mt-5 space-y-4">
                   <Field label="Full name">
@@ -424,14 +424,14 @@ export function EventPage() {
 
                 <div className="mt-6 rounded-2xl border border-[#d4d4d4] bg-[#ffffff] p-4">
                   <h3 className="flex items-center gap-2 font-extrabold"><Landmark size={18} className="text-[#0a0a0a]" aria-hidden /> Pay by bank transfer</h3>
-                  <p className="mt-1.5 text-sm leading-relaxed text-[#5c5c5c]">
+                  <p className="mt-1.5 text-sm leading-relaxed text-[#454545]">
                     Transfer <strong className="text-[#0a0a0a]">{ngn(total)}</strong> to {admin?.displayName}’s account below, then upload your proof.
                   </p>
                   {admin?.bankAccountNumber ? (
                     <dl className="mt-3 space-y-1.5 text-sm">
-                      <div className="flex justify-between gap-2"><dt className="text-[#5c5c5c]">Bank</dt><dd className="font-bold">{admin.bankName}</dd></div>
+                      <div className="flex justify-between gap-2"><dt className="text-[#454545]">Bank</dt><dd className="font-bold">{admin.bankName}</dd></div>
                       <div className="flex items-center justify-between gap-2">
-                        <dt className="text-[#5c5c5c]">Account number</dt>
+                        <dt className="text-[#454545]">Account number</dt>
                         <dd className="flex items-center gap-1.5 font-mono font-bold">
                           {admin.bankAccountNumber}
                           <button type="button" className="text-[#0a0a0a]" aria-label="Copy account number"
@@ -440,7 +440,7 @@ export function EventPage() {
                           </button>
                         </dd>
                       </div>
-                      <div className="flex justify-between gap-2"><dt className="text-[#5c5c5c]">Account name</dt><dd className="font-bold">{admin.bankAccountName}</dd></div>
+                      <div className="flex justify-between gap-2"><dt className="text-[#454545]">Account name</dt><dd className="font-bold">{admin.bankAccountName}</dd></div>
                     </dl>
                   ) : (
                     <p className="mt-2 text-sm font-semibold text-[#0a0a0a]">This organiser has not added bank details yet — contact them before paying.</p>
@@ -461,7 +461,7 @@ export function EventPage() {
                     </div>
                   ) : (
                     <button type="button" onClick={() => fileRef.current?.click()}
-                      className="flex w-full flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-[#d4d4d4] bg-white px-4 py-7 text-sm font-semibold text-[#5c5c5c] transition hover:border-[#0a0a0a] hover:text-[#0a0a0a]">
+                      className="flex w-full flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-[#d4d4d4] bg-white px-4 py-7 text-sm font-semibold text-[#454545] transition hover:border-[#0a0a0a] hover:text-[#0a0a0a]">
                       <Upload size={22} aria-hidden /> Upload transfer receipt / screenshot
                       <span className="text-xs font-normal">Image, up to 5MB</span>
                     </button>
@@ -471,7 +471,7 @@ export function EventPage() {
                 <button className="btn btn-primary mt-6 w-full" disabled={submitting || saleState(selected) !== 'open'}>
                   {submitting ? 'Submitting…' : `Submit order · ${ngn(total)}`}
                 </button>
-                <p className="mt-3 text-center text-xs leading-relaxed text-[#5c5c5c]">
+                <p className="mt-3 text-center text-xs leading-relaxed text-[#454545]">
                   Your order stays <strong>pending</strong> until {admin?.displayName} verifies the transfer.
                   Then your QR ticket appears under your order reference.
                 </p>
@@ -513,7 +513,7 @@ export function OrderLookupPage() {
     <div className="mx-auto max-w-2xl py-12">
       <p className="eyebrow text-center text-[#0a0a0a]">Order lookup</p>
       <h1 className="mt-2 text-center display text-5xl">Find my ticket</h1>
-      <p className="mx-auto mt-3 max-w-md text-center leading-relaxed text-[#5c5c5c]">
+      <p className="mx-auto mt-3 max-w-md text-center leading-relaxed text-[#454545]">
         Enter the order reference from your purchase and the email you used. Approved orders show their QR tickets here.
       </p>
       <form onSubmit={search} className="card mt-8 space-y-4 p-6">
@@ -536,10 +536,10 @@ export function OrderLookupPage() {
             <div>
               <p className="label">Order {result.order.reference}</p>
               <h2 className="text-xl font-extrabold">{ev?.title ?? 'Event'}</h2>
-              <p className="mt-1 text-sm text-[#5c5c5c]">
+              <p className="mt-1 text-sm text-[#454545]">
                 {result.order.quantity} × {cat?.name ?? 'Ticket'} · {ngn(result.order.total)} · {admin?.displayName}
               </p>
-              {ev && <p className="mt-1 flex items-center gap-1.5 text-sm text-[#5c5c5c]"><CalendarDays size={14} aria-hidden /> {fmtDateTime(ev.startsAt)} · {ev.venue}, {ev.city}</p>}
+              {ev && <p className="mt-1 flex items-center gap-1.5 text-sm text-[#454545]"><CalendarDays size={14} aria-hidden /> {fmtDateTime(ev.startsAt)} · {ev.venue}, {ev.city}</p>}
             </div>
             <StatusPill status={result.order.status} />
           </div>
@@ -564,15 +564,15 @@ export function OrderLookupPage() {
                   <div>
                     <p className="label">Ticket {i + 1} of {result.tickets.length} · {cat?.name}</p>
                     <p className="font-mono text-lg font-extrabold">{t.code}</p>
-                    <p className="mt-1 text-sm text-[#5c5c5c]">{result.order.customerName}</p>
+                    <p className="mt-1 text-sm text-[#454545]">{result.order.customerName}</p>
                     <div className="mt-2"><StatusPill status={t.status} /></div>
-                    <p className="mt-2 text-xs text-[#5c5c5c]">
+                    <p className="mt-2 text-xs text-[#454545]">
                       {t.status === 'used' ? 'Already checked in — this QR cannot be used again.' : 'Show this QR at the entrance. Each ticket admits one person, once.'}
                     </p>
                   </div>
                 </div>
               ))}
-              {result.tickets.length === 0 && <p className="text-sm text-[#5c5c5c]">Approved — tickets are being generated. Refresh in a moment.</p>}
+              {result.tickets.length === 0 && <p className="text-sm text-[#454545]">Approved — tickets are being generated. Refresh in a moment.</p>}
             </div>
           )}
         </section>
@@ -608,7 +608,7 @@ export function HowItWorksPage() {
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#f4f4f4] text-[#0a0a0a]">{s.icon}</span>
             <div>
               <h2 className="font-extrabold">{i + 1}. {s.title}</h2>
-              <p className="mt-1 text-[15px] text-[#5c5c5c]">{s.body}</p>
+              <p className="mt-1 text-[15px] text-[#454545]">{s.body}</p>
             </div>
           </div>
         ))}
@@ -659,12 +659,12 @@ export function ContactPage() {
         <div className="card p-5">
           <Mail className="text-[#0a0a0a]" aria-hidden />
           <h2 className="mt-2 font-extrabold">Email</h2>
-          <p className="mt-1 text-sm text-[#5c5c5c]">hello@thetakeover.fun</p>
+          <p className="mt-1 text-sm text-[#454545]">hello@thetakeover.fun</p>
         </div>
         <div className="card p-5">
           <Phone className="text-[#0a0a0a]" aria-hidden />
           <h2 className="mt-2 font-extrabold">Organisers on the platform</h2>
-          <p className="mt-1 text-sm text-[#5c5c5c]">{state.admins.filter((a) => a.role === 'admin').length} independent organisers, each reachable via their page.</p>
+          <p className="mt-1 text-sm text-[#454545]">{state.admins.filter((a) => a.role === 'admin').length} independent organisers, each reachable via their page.</p>
         </div>
       </div>
       {sent ? (
@@ -688,7 +688,7 @@ export function NotFoundPage({ title = 'Page not found', body = 'That page does 
     <div className="mx-auto max-w-xl py-20 text-center">
       <p className="eyebrow text-[#0a0a0a]">404</p>
       <h1 className="mt-2 display text-5xl">{title}</h1>
-      <p className="mt-3 leading-relaxed text-[#5c5c5c]">{body}</p>
+      <p className="mt-3 leading-relaxed text-[#454545]">{body}</p>
       <div className="mt-7 flex flex-wrap justify-center gap-3">
         <Link to="/" className="btn btn-primary">Browse events</Link>
         <Link to="/order-lookup" className="btn btn-ghost">Find my ticket</Link>

@@ -11,12 +11,12 @@ export function Logo({ inverse = false }: { inverse?: boolean }) {
   const { state } = useStore()
   return (
     <Link to="/" className="flex items-center gap-2.5" aria-label={`${state.settings.platformName} home`}>
-      <span className={`flex h-11 w-11 items-center justify-center ${inverse ? 'bg-white text-black' : 'bg-black text-white'}`}>
+      <span className={`flex h-11 w-11 items-center justify-center ${inverse ? 'bg-white text-black' : 'text-white'}`} style={inverse ? undefined : { background: 'var(--grad-deep)' }}>
         <Ticket size={21} aria-hidden />
       </span>
       <span className="leading-none">
         <span className="display block text-[21px]">{state.settings.platformName}</span>
-        <span className={`mono mt-0.5 block text-[10px] font-bold uppercase tracking-[.18em] ${inverse ? 'text-[#a3a3a3]' : 'text-[#5c5c5c]'}`}>thetakeover.fun</span>
+        <span className={`mono mt-0.5 block text-[10px] font-bold uppercase tracking-[.18em] ${inverse ? 'text-[#d6d6d6]' : 'text-[#454545]'}`}>thetakeover.fun</span>
       </span>
     </Link>
   )
@@ -73,7 +73,7 @@ export function Footer() {
       <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:grid-cols-3 sm:px-6">
         <div>
           <Logo inverse />
-          <p className="mt-4 max-w-xs text-sm leading-relaxed text-[#c9c9c9]">
+          <p className="mt-4 max-w-xs text-sm leading-relaxed text-[#e8e8e8]">
             One platform, many independent organisers. Every event, payment and ticket is tied to its organiser.
           </p>
           {demo && <span className="chip mt-3">Demo mode — sample data, stored in your browser</span>}
@@ -94,7 +94,7 @@ export function Footer() {
             <li><Link className="hover:underline hover:underline-offset-4" to="/privacy">Privacy</Link></li>
             <li><Link className="hover:underline hover:underline-offset-4" to="/contact">Contact</Link></li>
           </ul>
-          <p className="mono mt-6 text-xs text-[#8a8a8a]">© {new Date().getFullYear()} {state.settings.platformName} · thetakeover.fun</p>
+          <p className="mono mt-6 text-xs text-[#c9c9c9]">© {new Date().getFullYear()} {state.settings.platformName} · thetakeover.fun</p>
         </nav>
       </div>
     </footer>
@@ -122,21 +122,19 @@ export function EventCover({ ev, className = 'h-52' }: { ev: EventItem; classNam
   if (ev.flyerUrl) {
     return (
       <div className={`${className} relative w-full overflow-hidden bg-black`}>
-        <img src={ev.flyerUrl} alt={`${ev.title} flyer`} className="h-full w-full object-cover grayscale transition duration-500 group-hover:scale-[1.03] group-hover:grayscale-0" loading="lazy" />
+        <img src={ev.flyerUrl} alt={`${ev.title} flyer`} className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]" loading="lazy" />
       </div>
     )
   }
-  const variant = [...ev.id].reduce((n, c) => n + c.charCodeAt(0), 0) % 4
-  const light = variant === 1 || variant === 2
   return (
-    <div className={`${className} poster-pattern${variant ? `-${variant}` : ''} relative flex w-full flex-col justify-between overflow-hidden p-5`} aria-hidden>
+    <div className={`${className} relative flex w-full flex-col justify-between overflow-hidden p-5 text-white`} style={{ background: ev.gradient || 'linear-gradient(135deg,#4f46e5,#9333ea 45%,#db2777 75%,#f97316)' }} aria-hidden>
       <div className="flex items-start justify-between">
-        <span className={`mono text-[11px] font-bold uppercase tracking-[.18em] ${light ? 'text-black' : 'text-white'}`}>
+        <span className="mono text-[11px] font-bold uppercase tracking-[.18em] text-white">
           {new Date(ev.startsAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}
         </span>
-        <Ticket size={22} className={light ? 'text-black' : 'text-white'} />
+        <Ticket size={22} className="text-white" />
       </div>
-      <span className={`display text-3xl leading-[.92] ${light ? 'text-black' : 'text-white'}`}>{ev.title}</span>
+      <span className="display text-3xl leading-[.92] text-white">{ev.title}</span>
     </div>
   )
 }
@@ -156,17 +154,17 @@ export function EventCard({ ev }: { ev: EventItem }) {
         <div className="flex gap-4 pt-4">
           <div className="shrink-0 text-center">
             <span className="display block text-3xl leading-none">{d.getDate()}</span>
-            <span className="mono block text-[11px] font-bold uppercase tracking-widest text-[#5c5c5c]">
+            <span className="mono block text-[11px] font-bold uppercase tracking-widest text-[#454545]">
               {d.toLocaleDateString('en-GB', { month: 'short' })}
             </span>
           </div>
           <div className="min-w-0 flex-1 border-l border-[#e3e3e3] pl-4">
             <h3 className="text-[17px] font-bold leading-snug tracking-tight group-hover:underline group-hover:underline-offset-4">{ev.title}</h3>
-            <p className="mt-1 flex items-center gap-1.5 text-sm text-[#5c5c5c]">
+            <p className="mt-1 flex items-center gap-1.5 text-sm text-[#454545]">
               <MapPin size={14} aria-hidden /> {ev.venue}, {ev.city}
             </p>
-            <p className="mt-0.5 text-sm text-[#5c5c5c]">{fmtTime(ev.startsAt)} · {admin?.displayName ?? 'Organiser'}</p>
-            {from !== null && <p className="mono mt-2 text-sm font-bold">FROM {ngn(from)}</p>}
+            <p className="mt-0.5 text-sm text-[#454545]">{fmtTime(ev.startsAt)} · {admin?.displayName ?? 'Organiser'}</p>
+            {from !== null && <p className="mono gradient-ink mt-2 text-sm font-bold">FROM {ngn(from)}</p>}
           </div>
         </div>
       </Link>
@@ -212,7 +210,7 @@ export function Field({ label, children, hint }: { label: string; children: Reac
     <div>
       <span className="label">{label}</span>
       {children}
-      {hint && <p className="mt-1 text-xs text-[#5c5c5c]">{hint}</p>}
+      {hint && <p className="mt-1 text-xs text-[#454545]">{hint}</p>}
     </div>
   )
 }
@@ -225,7 +223,7 @@ export function Stat({ label, value, sub, icon }: { label: string; value: string
         {icon && <span className="flex h-9 w-9 items-center justify-center border border-black bg-black text-white">{icon}</span>}
       </div>
       <p className="display mt-3 text-4xl">{value}</p>
-      {sub && <p className="mt-1 text-sm text-[#5c5c5c]">{sub}</p>}
+      {sub && <p className="mt-1 text-sm text-[#454545]">{sub}</p>}
     </div>
   )
 }
@@ -237,7 +235,7 @@ export function Empty({ title, body, action }: { title: string; body: string; ac
         <Search size={24} aria-hidden />
       </span>
       <h3 className="display mt-5 text-2xl">{title}</h3>
-      <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-[#5c5c5c]">{body}</p>
+      <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-[#454545]">{body}</p>
       {action && <div className="mt-5">{action}</div>}
     </div>
   )

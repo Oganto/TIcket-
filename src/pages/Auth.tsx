@@ -39,22 +39,22 @@ export function LoginPage() {
           <Ticket size={26} aria-hidden />
         </span>
         <h1 className="mt-4 display text-4xl">Organiser login</h1>
-        <p className="mt-2 text-[#5c5c5c]">Super Admin and event admins sign in with their username. Customers don’t need an account — use <Link className="font-bold text-[#0a0a0a] hover:underline" to="/order-lookup">order lookup</Link> for tickets.</p>
+        <p className="mt-2 text-[#454545]">Super Admin and event admins sign in with their username. Customers don’t need an account — use <Link className="font-bold text-[#0a0a0a] hover:underline" to="/order-lookup">order lookup</Link> for tickets.</p>
       </div>
       <form onSubmit={submit} className="card mt-8 space-y-4 p-6">
         <Field label="Username">
           <div className="relative">
-            <User className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#8a8a8a]" size={18} aria-hidden />
+            <User className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6f6f6f]" size={18} aria-hidden />
             <input className="input !pl-11" value={username} onChange={(e) => setUsername(e.target.value)}
               autoComplete="username" required placeholder="e.g. eksubro" />
           </div>
         </Field>
         <Field label="Password">
           <div className="relative">
-            <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#8a8a8a]" size={18} aria-hidden />
+            <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6f6f6f]" size={18} aria-hidden />
             <input className="input !pl-11 !pr-12" type={show ? 'text' : 'password'} value={password}
               onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required placeholder="Your password" />
-            <button type="button" className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-[#5c5c5c] hover:bg-[#f4f4f4]"
+            <button type="button" className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-[#454545] hover:bg-[#f4f4f4]"
               onClick={() => setShow((s) => !s)} aria-label={show ? 'Hide password' : 'Show password'}>
               {show ? <EyeOff size={17} aria-hidden /> : <Eye size={17} aria-hidden />}
             </button>
@@ -62,7 +62,7 @@ export function LoginPage() {
         </Field>
         {error && <p className="rounded-2xl bg-[#f4f4f4] px-4 py-3 text-sm font-semibold text-[#0a0a0a]" role="alert">{error}</p>}
         <button className="btn btn-primary w-full" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
-        <p className="flex items-center justify-center gap-1.5 text-xs text-[#5c5c5c]">
+        <p className="flex items-center justify-center gap-1.5 text-xs text-[#454545]">
           <ShieldCheck size={14} aria-hidden /> Admin accounts are created by the Super Admin only.
         </p>
       </form>
@@ -75,7 +75,7 @@ export function LoginPage() {
             <button className="btn btn-ghost btn-sm" onClick={() => fillDemo('campusvibes', 'blogger123')}>Campus Vibes</button>
             <button className="btn btn-ghost btn-sm" onClick={() => fillDemo('lagosnights', 'blogger123')}>Lagos Nights</button>
           </div>
-          <p className="mt-3 text-xs leading-relaxed text-[#5c5c5c]">
+          <p className="mt-3 text-xs leading-relaxed text-[#454545]">
             Demo passwords: Super Admin <code className="font-mono font-bold">takeover123</code>, bloggers <code className="font-mono font-bold">blogger123</code>.
             Demo data lives only in this browser.
           </p>
@@ -96,7 +96,7 @@ export function RequireRole({ role, children }: { role: 'super_admin' | 'admin';
     return (
       <div className="mx-auto max-w-md py-20 text-center">
         <h1 className="text-3xl font-extrabold">Account suspended</h1>
-        <p className="mt-3 text-[#5c5c5c]">Your organiser account has been suspended by the Super Admin. Your public page stays visible, but dashboard access and sales are paused.</p>
+        <p className="mt-3 text-[#454545]">Your organiser account has been suspended by the Super Admin. Your public page stays visible, but dashboard access and sales are paused.</p>
         <Link to="/" className="btn btn-primary mt-6">Back to events</Link>
       </div>
     )

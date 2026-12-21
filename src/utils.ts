@@ -51,12 +51,12 @@ export const fileToDataUrl = (file: File): Promise<string> =>
   })
 
 export const GRADIENTS = [
-  'linear-gradient(135deg,#0a0a0a,#262626)',
-  'linear-gradient(135deg,#262626,#525252)',
-  'linear-gradient(135deg,#404040,#0a0a0a)',
-  'linear-gradient(135deg,#0a0a0a,#404040)',
-  'linear-gradient(135deg,#525252,#262626)',
-  'linear-gradient(135deg,#171717,#404040)',
+  'linear-gradient(135deg,#4f46e5,#9333ea 45%,#db2777 75%,#f97316)',
+  'linear-gradient(135deg,#0ea5e9,#4f46e5 55%,#9333ea)',
+  'linear-gradient(135deg,#f97316,#db2777 55%,#7c3aed)',
+  'linear-gradient(135deg,#059669,#0ea5e9 55%,#4f46e5)',
+  'linear-gradient(135deg,#111111,#4f46e5 60%,#db2777)',
+  'linear-gradient(135deg,#db2777,#f97316 55%,#facc15)',
 ]
 
 export const initials = (name: string) =>
