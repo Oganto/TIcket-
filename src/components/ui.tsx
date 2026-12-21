@@ -65,10 +65,8 @@ export function Header() {
             </>
           ) : (
             <>
-              <Link to="/login" className="icon-btn" aria-label="Organiser login" title="Organiser login">
-                <User size={18} aria-hidden />
-              </Link>
-              <Link to="/login" className="btn btn-primary btn-sm btn-pill hidden sm:inline-flex">Organiser login</Link>
+              <Link to="/login" className="btn btn-ghost btn-sm btn-pill hidden sm:inline-flex">Login</Link>
+              <Link to="/signup" className="btn btn-primary btn-sm btn-pill">Sign up</Link>
             </>
           )}
           <button className="icon-btn lg:hidden" aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(true)}>
@@ -100,7 +98,10 @@ export function Header() {
                   </button>
                 </>
               ) : (
-                <Link to="/login" onClick={() => setOpen(false)} className="btn btn-primary mt-4 w-full">Organiser login</Link>
+                <>
+                  <Link to="/signup" onClick={() => setOpen(false)} className="btn btn-primary mt-4 w-full">Sign up</Link>
+                  <Link to="/login" onClick={() => setOpen(false)} className="btn btn-ghost mt-2 w-full">Login</Link>
+                </>
               )}
             </nav>
             <p className="mt-auto text-xs leading-relaxed text-[#a1a1aa]">Events from independent organisers. Unique QR tickets, verified at the door.</p>
@@ -144,7 +145,8 @@ export function Footer() {
             <li><Link className="text-[#d4d4d8] transition hover:text-[#0fbf5f]" to="/">Browse events</Link></li>
             <li><Link className="text-[#d4d4d8] transition hover:text-[#0fbf5f]" to="/how-it-works">How it works</Link></li>
             <li><Link className="text-[#d4d4d8] transition hover:text-[#0fbf5f]" to="/order-lookup">Find my ticket</Link></li>
-            <li><Link className="text-[#d4d4d8] transition hover:text-[#0fbf5f]" to="/login">Organiser login</Link></li>
+            <li><Link className="text-[#d4d4d8] transition hover:text-[#0fbf5f]" to="/signup">Sign up</Link></li>
+            <li><Link className="text-[#d4d4d8] transition hover:text-[#0fbf5f]" to="/login">Login</Link></li>
           </ul>
         </nav>
         <nav aria-label="Legal">

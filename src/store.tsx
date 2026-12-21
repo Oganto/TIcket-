@@ -29,6 +29,7 @@ interface StoreApi {
   toast: (msg: string, kind?: 'success' | 'error' | 'info') => void
   confirm: (title: string, body: string, confirmLabel?: string) => Promise<boolean>
   login: (username: string, password: string) => Promise<string | null>
+  register: (input: AdminInput) => Promise<{ error: string | null; ready: boolean }>
   logout: () => Promise<void>
   saveAdmin: (input: AdminInput, id?: string) => Promise<string | null>
   deleteAdmin: (id: string) => Promise<void>
@@ -191,6 +192,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const me = stateRef.current.admins.find((a) => a.id === data.user.id)
       // refresh() updates state asynchronously; re-check profile directly for suspension.
       const { data: profile } = await supabase.from('profiles').select('status').eq('id', data.user.id).maybeSingle()
+      if (!profile) {
+        await supabase.auth.signOut()
+        return 'Your account exists but is not activated yet. Please contact the platform team, then log in again.'
+      }
       if (profile?.status === 'suspended' || me?.status === 'suspended') {
         await supabase.auth.signOut()
         return 'This account has been suspended. Contact the Super Admin.'
@@ -224,6 +229,63 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (input.bankAccountNumber && !/^\d{10}$/.test(input.bankAccountNumber.replace(/\s/g, '')))
       return 'Bank account number should be 10 digits.'
     return null
+  }
+
+
+  const register: StoreApi['register'] = async (input) => {
+    const err = validateAdminInput(input)
+    if (err) return { error: err, ready: false }
+    if (!input.password || input.password.length < 6)
+      return { error: 'Choose a password of at least 6 characters.', ready: false }
+    const username = input.username.trim().toLowerCase()
+    const slug = slugify(input.slug || username)
+    if (supabase) {
+      try {
+        const { data, error } = await supabase.auth.signUp({
+          email: internalEmail(username),
+          password: input.password,
+          options: { data: { username, display_name: input.displayName.trim(), contact_email: input.email.trim(), slug } },
+        })
+        if (error || !data.user) {
+          const msg = error?.message ?? 'Could not create your account.'
+          return { error: /already|registered|exists/i.test(msg) ? 'That username is already taken. Try logging in instead.' : msg, ready: false }
+        }
+        if (!data.session) return { error: null, ready: false }
+        // Self-signup always lands as a plain organiser ('admin') — never
+        // super_admin. Promotion is done later by the platform owner.
+        // Requires the profiles_self_insert policy (supabase/self-signup.sql);
+        // if it has not been run yet, the auth account still exists and the
+        // profile can be created at promotion time.
+        const { error: pErr } = await supabase.from('profiles')
+          .insert({ id: data.user.id, username, role: 'admin', status: 'active' })
+        let profileReady = !pErr
+        if (pErr) {
+          const { data: existing } = await supabase.from('profiles').select('id').eq('id', data.user.id).maybeSingle()
+          profileReady = Boolean(existing)
+        }
+        if (!profileReady) {
+          await supabase.auth.signOut()
+          return { error: null, ready: false }
+        }
+        const { error: aErr } = await supabase.from('admins').upsert({
+          id: data.user.id, slug, display_name: input.displayName.trim(), email: input.email.trim(),
+          bio: input.bio.trim(), bank_name: '', bank_account_number: '', bank_account_name: '',
+        })
+        if (aErr) return { error: aErr.message, ready: false }
+        await refresh()
+        return { error: null, ready: true }
+      } catch (e) {
+        return { error: e instanceof Error ? e.message : 'Could not create your account.', ready: false }
+      }
+    }
+    const admin: AdminUser = {
+      id: uid(), username, email: input.email.trim(), displayName: input.displayName.trim(), slug,
+      role: 'admin', status: 'active', bio: input.bio.trim(), bankName: '',
+      bankAccountNumber: '', bankAccountName: '', password: input.password,
+      createdAt: new Date().toISOString(),
+    }
+    patch((st) => ({ ...st, admins: [...st.admins, admin], sessionUserId: admin.id }))
+    return { error: null, ready: true }
   }
 
   const saveAdmin: StoreApi['saveAdmin'] = async (input, id) => {
@@ -623,7 +685,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }
 
   const api: StoreApi = {
-    state, loading, demo: !supabaseEnabled, currentUser, toast, confirm, login, logout,
+    state, loading, demo: !supabaseEnabled, currentUser, toast, confirm, login, register, logout,
     saveAdmin, deleteAdmin, setAdminStatus, updateProfile, saveEvent, deleteEvent,
     saveCategory, deleteCategory, createOrder, approveOrder, rejectOrder, lookupOrder,
     checkIn, saveSettings, uploadImage, resetDemo, refresh,

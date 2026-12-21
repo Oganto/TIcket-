@@ -696,7 +696,7 @@ export function HowItWorksPage() {
           </div>
         ))}
       </div>
-      <p>Organisers: accounts are created by the platform Super Admin only. If you run events and want in, reach out via the <Link className="font-bold text-white hover:underline" to="/contact">contact page</Link>.</p>
+      <p>Run events? Create your account and publish on your own page — or reach out via the <Link className="font-bold text-white hover:underline" to="/contact">contact page</Link>.</p>
       <Link to="/" className="btn btn-primary">Browse events <ArrowRight size={16} aria-hidden /></Link>
     </StaticShell>
   )
@@ -713,7 +713,7 @@ export function TermsPage() {
       <h2 className="text-xl font-extrabold">Refunds and changes</h2>
       <p>Refund, postponement and cancellation policies are set by each organiser. Contact the organiser named on your event page first; the platform can help escalate unresolved cases.</p>
       <h2 className="text-xl font-extrabold">Organisers</h2>
-      <p>Organiser accounts are issued by the Super Admin. Organisers are responsible for accurate event details, correct bank information, timely verification, and honouring approved tickets. Accounts that misuse the platform may be suspended.</p>
+      <p>Organisers create their own accounts and are responsible for accurate event details, correct bank information, timely verification, and honouring approved tickets. Accounts that misuse the platform may be suspended.</p>
     </StaticShell>
   )
 }

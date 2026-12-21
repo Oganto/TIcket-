@@ -6,7 +6,7 @@ import {
   AdminPage, ContactPage, EventPage, HomePage, HowItWorksPage,
   NotFoundPage, OrderLookupPage, PrivacyPage, TermsPage,
 } from './pages/Public'
-import { LoginPage, RequireRole } from './pages/Auth'
+import { LoginPage, RequireRole, SignupPage } from './pages/Auth'
 
 const SuperAdminPage = lazy(() => import('./pages/SuperAdmin'))
 const AdminDashboardPage = lazy(() => import('./pages/AdminDashboard'))
@@ -25,6 +25,9 @@ export default function App() {
               <Route path="/order-lookup" element={<OrderLookupPage />} />
               <Route path="/lookup" element={<Navigate to="/order-lookup" replace />} />
               <Route path="/login" element={<LoginPage />} />
+              <Route path="/signup" element={<SignupPage />} />
+              <Route path="/sign-up" element={<Navigate to="/signup" replace />} />
+              <Route path="/register" element={<Navigate to="/signup" replace />} />
               <Route path="/how-it-works" element={<HowItWorksPage />} />
               <Route path="/terms" element={<TermsPage />} />
               <Route path="/privacy" element={<PrivacyPage />} />

@@ -5,7 +5,7 @@ export const slugify = (s: string) =>
   s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60)
 
 export const RESERVED_SLUGS = new Set([
-  'login', 'super-admin', 'dashboard', 'event', 'order-lookup', 'lookup', 'how-it-works',
+  'login', 'signup', 'sign-up', 'register', 'super-admin', 'dashboard', 'event', 'order-lookup', 'lookup', 'how-it-works',
   'terms', 'privacy', 'contact', 'admin', 'api', 'assets', 'checkout', 'scanner',
 ])
 

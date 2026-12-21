@@ -134,7 +134,7 @@ create table if not exists public.platform_settings (
   platform_name text not null default 'The Takeover',
   maintenance boolean not null default false,
   commission_percent numeric(5, 2) not null default 0,
-  admin_registration_note text not null default 'Admin accounts are created by the Super Admin only.',
+  admin_registration_note text not null default 'Anyone can sign up as an organiser.',
   updated_at timestamptz not null default now()
 );
 insert into public.platform_settings (id) values (1) on conflict (id) do nothing;
@@ -191,6 +191,13 @@ create policy profiles_public_read on public.profiles for select using (true);
 drop policy if exists profiles_super_write on public.profiles;
 create policy profiles_super_write on public.profiles for all
   using (public.is_super_admin()) with check (public.is_super_admin());
+-- Self-signup: a newly registered user may create ONLY their own profile,
+-- always as a plain organiser ('admin'), never super_admin. Promotion to
+-- super_admin is done by the platform owner in SQL / by an existing
+-- super_admin. See supabase/self-signup.sql for existing databases.
+drop policy if exists profiles_self_insert on public.profiles;
+create policy profiles_self_insert on public.profiles for insert
+  with check (id = auth.uid() and role = 'admin' and status = 'active');
 
 -- admins: public read (slug, display name, bank details shown at checkout);
 -- an admin edits only their own row; Super Admin manages all.

@@ -11,7 +11,7 @@ export function seedState(): PlatformState {
       maintenance: false,
       commissionPercent: 0,
       adminRegistrationNote:
-        'Admin accounts are created by the Super Admin only. There is no public organiser sign-up.',
+        'Anyone can sign up as an organiser. The Super Admin manages the platform and can suspend accounts.',
     },
     admins: [
       {
