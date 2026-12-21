@@ -203,7 +203,7 @@ export function EventCover({ ev, className = 'aspect-[4/3]' }: { ev: EventItem; 
       style={{ background: ev.gradient || 'linear-gradient(135deg,#06281a,#0fbf5f)' }} aria-hidden>
       <div className="flex items-start justify-between">
         <span className="rounded-full bg-black/45 px-3 py-1 text-[11px] font-bold uppercase tracking-[.14em] text-white">
-          {new Date(ev.startsAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}
+          {ev.startsAt && !isNaN(+new Date(ev.startsAt)) ? new Date(ev.startsAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) : 'Soon'}
         </span>
         <Ticket size={22} className="text-white" />
       </div>
@@ -330,7 +330,8 @@ export function Skeletons({ count = 6 }: { count?: number }) {
 }
 
 export function StatusPill({ status }: { status: string }) {
-  return <span className={`status status-${status}`}>{status.replace('_', ' ')}</span>
+  const safe = status ?? 'pending'
+  return <span className={`status status-${safe}`}>{safe.replace('_', ' ')}</span>
 }
 
 export function DashboardShell({

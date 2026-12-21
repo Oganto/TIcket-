@@ -210,7 +210,8 @@ export function HomePage() {
                 </button>
               ) : undefined)}
             {popular.length === 0 ? (
-              <Empty title="No live events yet" body="Organisers have not published any events yet. Check back soon." />
+              <Empty title="No events yet — check back soon" body="Organisers have not published any events yet. Create your free account now so you are ready when tickets drop."
+                action={<Link className="btn btn-primary" to="/signup">Create free account</Link>} />
             ) : (
               <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
                 {popular.map((ev) => <EventCard key={ev.id} ev={ev} />)}

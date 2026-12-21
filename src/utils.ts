@@ -1,31 +1,31 @@
 export const uid = () =>
   (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36))
 
-export const slugify = (s: string) =>
-  s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60)
+export const slugify = (s: string | null | undefined) =>
+  (s ?? '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60)
 
 export const RESERVED_SLUGS = new Set([
   'login', 'signup', 'sign-up', 'register', 'super-admin', 'dashboard', 'event', 'order-lookup', 'lookup', 'how-it-works',
   'terms', 'privacy', 'contact', 'admin', 'api', 'assets', 'checkout', 'scanner',
 ])
 
-export const ngn = (n: number) =>
+export const ngn = (n: number | null | undefined) =>
   new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0 }).format(n || 0)
 
-export const fmtDate = (iso: string) => {
-  const d = new Date(iso)
-  if (isNaN(d.getTime())) return iso
+export const fmtDate = (iso: string | null | undefined) => {
+  const d = new Date(iso ?? '')
+  if (isNaN(d.getTime())) return iso ?? ''
   return d.toLocaleDateString('en-NG', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 }
-export const fmtTime = (iso: string) => {
-  const d = new Date(iso)
+export const fmtTime = (iso: string | null | undefined) => {
+  const d = new Date(iso ?? '')
   if (isNaN(d.getTime())) return ''
   return d.toLocaleTimeString('en-NG', { hour: 'numeric', minute: '2-digit' })
 }
-export const fmtDateTime = (iso: string) => `${fmtDate(iso)} · ${fmtTime(iso)}`
+export const fmtDateTime = (iso: string | null | undefined) => `${fmtDate(iso)} · ${fmtTime(iso)}`
 
-export const toLocalInput = (iso: string) => {
-  const d = new Date(iso)
+export const toLocalInput = (iso: string | null | undefined) => {
+  const d = new Date(iso ?? '')
   if (isNaN(d.getTime())) return ''
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
@@ -59,5 +59,5 @@ export const GRADIENTS = [
   'linear-gradient(135deg,#db2777,#f97316 55%,#facc15)',
 ]
 
-export const initials = (name: string) =>
-  name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('') || '?'
+export const initials = (name: string | null | undefined) =>
+  (name ?? '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('') || '?'

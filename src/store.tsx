@@ -76,32 +76,47 @@ const emptyState = (): PlatformState => ({
 /* ---------- Supabase row mappers ---------- */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = any
-const mapAdmin = (p: Row, a: Row | undefined): AdminUser => ({
-  id: p.id, username: p.username, email: a?.email ?? p.email ?? '',
-  displayName: a?.display_name ?? p.display_name ?? p.username,
-  slug: a?.slug ?? (p.role === 'customer' ? '' : p.username), role: p.role, status: p.status, bio: a?.bio ?? '',
-  bankName: a?.bank_name ?? '', bankAccountNumber: a?.bank_account_number ?? '',
-  bankAccountName: a?.bank_account_name ?? '', createdAt: p.created_at ?? '',
-})
+const str = (v: Row, fallback = ''): string => (typeof v === 'string' && v.trim() ? v : fallback)
+const mapAdmin = (p: Row, a: Row | undefined): AdminUser => {
+  // Live profiles rows may lack username/status/display_name (older trigger
+  // schema: full_name + is_active, display_name null). Never let undefined
+  // reach the UI — that crashed the header initials after the DB clear.
+  const email = str(a?.email) || str(p?.email)
+  const username = str(p?.username) || (email ? email.split('@')[0] : 'user')
+  const role = (['super_admin', 'admin', 'customer'].includes(p?.role) ? p.role : 'customer') as Role
+  return {
+    id: p.id, username, email,
+    displayName: str(a?.display_name) || str(p?.display_name) || str(p?.full_name) || username,
+    slug: str(a?.slug) || (role === 'customer' ? '' : username), role,
+    status: p?.status === 'suspended' || p?.is_active === false ? 'suspended' : 'active',
+    bio: str(a?.bio),
+    bankName: str(a?.bank_name), bankAccountNumber: str(a?.bank_account_number),
+    bankAccountName: str(a?.bank_account_name), createdAt: str(p?.created_at),
+  }
+}
 const mapEvent = (r: Row): EventItem => ({
-  id: r.id, adminId: r.admin_id, title: r.title, slug: r.slug, description: r.description ?? '',
-  startsAt: r.starts_at, venue: r.venue ?? '', city: r.city ?? '', flyerUrl: r.flyer_url ?? '',
-  gradient: r.gradient ?? '', status: r.status, createdAt: r.created_at ?? '',
+  id: r.id, adminId: r.admin_id, title: str(r.title, 'Untitled event'), slug: str(r.slug),
+  description: str(r.description), startsAt: str(r.starts_at), venue: str(r.venue), city: str(r.city),
+  flyerUrl: str(r.flyer_url), gradient: str(r.gradient),
+  status: r.status === 'published' ? 'published' : 'draft', createdAt: str(r.created_at),
 })
 const mapCategory = (r: Row): TicketCategory => ({
-  id: r.id, adminId: r.admin_id, eventId: r.event_id, name: r.name, description: r.description ?? '',
-  price: Number(r.price), quantity: r.quantity, saleStart: r.sale_start ?? '', saleEnd: r.sale_end ?? '',
-  maxPerOrder: r.max_per_order ?? 5,
+  id: r.id, adminId: r.admin_id, eventId: r.event_id, name: str(r.name, 'Ticket'),
+  description: str(r.description), price: Number(r.price) || 0, quantity: Number(r.quantity) || 0,
+  saleStart: str(r.sale_start), saleEnd: str(r.sale_end), maxPerOrder: Number(r.max_per_order) || 5,
 })
 const mapOrder = (r: Row): Order => ({
-  id: r.id, reference: r.reference, adminId: r.admin_id, eventId: r.event_id, categoryId: r.category_id,
-  customerId: r.customer_id ?? null, customerName: r.customer_name, customerEmail: r.customer_email, customerPhone: r.customer_phone ?? '',
-  quantity: r.quantity, unitPrice: Number(r.unit_price), total: Number(r.total), status: r.status,
-  proofUrl: r.proof_url ?? '', rejectReason: r.reject_reason ?? '', createdAt: r.created_at ?? '',
+  id: r.id, reference: str(r.reference), adminId: r.admin_id, eventId: r.event_id, categoryId: r.category_id,
+  customerId: r.customer_id ?? null, customerName: str(r.customer_name), customerEmail: str(r.customer_email),
+  customerPhone: str(r.customer_phone), quantity: Number(r.quantity) || 0,
+  unitPrice: Number(r.unit_price) || 0, total: Number(r.total) || 0,
+  status: ['pending', 'approved', 'rejected'].includes(r.status) ? r.status : 'pending',
+  proofUrl: str(r.proof_url), rejectReason: str(r.reject_reason), createdAt: str(r.created_at),
 })
 const mapTicket = (r: Row): Ticket => ({
-  id: r.id, code: r.code, orderId: r.order_id, adminId: r.admin_id, eventId: r.event_id,
-  categoryId: r.category_id, status: r.status, checkedInAt: r.checked_in_at ?? '', createdAt: r.created_at ?? '',
+  id: r.id, code: str(r.code), orderId: r.order_id, adminId: r.admin_id, eventId: r.event_id,
+  categoryId: r.category_id, status: ['valid', 'used', 'void'].includes(r.status) ? r.status : 'valid',
+  checkedInAt: str(r.checked_in_at), createdAt: str(r.created_at),
 })
 
 interface Toast { id: number; msg: string; kind: 'success' | 'error' | 'info' }
@@ -156,7 +171,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       tickets: ((tickets.data ?? []) as Row[]).map(mapTicket),
       settings: settings.data
         ? {
-            platformName: settings.data.platform_name, maintenance: settings.data.maintenance,
+            platformName: str(settings.data.platform_name, 'The Takeover'), maintenance: settings.data.maintenance === true,
             commissionPercent: Number(settings.data.commission_percent ?? 0),
             adminRegistrationNote: settings.data.admin_registration_note ?? '',
           }
