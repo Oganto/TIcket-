@@ -65,7 +65,7 @@ function Overview({ adminId }: { adminId: string }) {
         <div>
           <p className="label !mb-1">Your public page</p>
           <p className="font-extrabold">thetakeover.fun/{me.slug}</p>
-          <p className="text-sm text-[#454545]">Share this link — customers see only your events and pay your bank account.</p>
+          <p className="text-sm text-[#a1a1aa]">Share this link — customers see only your events and pay your bank account.</p>
         </div>
         <div className="flex gap-2">
           <button className="btn btn-ghost btn-sm" onClick={async () => { await navigator.clipboard.writeText(link).catch(() => {}); toast('Your organiser link was copied.') }}>
@@ -90,11 +90,11 @@ function Overview({ adminId }: { adminId: string }) {
         <section className="card p-6">
           <h2 className="text-lg font-extrabold">Needs attention</h2>
           {myOrders.filter((o) => o.status === 'pending').length === 0 ? (
-            <p className="mt-3 text-sm leading-relaxed text-[#454545]">No pending payments. When customers upload proof, they will queue here for verification.</p>
+            <p className="mt-3 text-sm leading-relaxed text-[#a1a1aa]">No pending payments. When customers upload proof, they will queue here for verification.</p>
           ) : (
             <ul className="mt-3 space-y-3">
               {myOrders.filter((o) => o.status === 'pending').slice(0, 5).map((o) => (
-                <li key={o.id} className="flex items-center justify-between gap-3 rounded-2xl bg-[#f4f4f4] px-4 py-3 text-sm">
+                <li key={o.id} className="flex items-center justify-between gap-3 rounded-2xl bg-[#1a1a1a] px-4 py-3 text-sm">
                   <span><strong className="font-mono">{o.reference}</strong> · {o.customerName}</span>
                   <strong>{ngn(o.total)}</strong>
                 </li>
@@ -103,7 +103,7 @@ function Overview({ adminId }: { adminId: string }) {
           )}
           <Link to="/dashboard/orders" className="btn btn-ghost btn-sm mt-4">Review orders</Link>
           {!me.bankAccountNumber && (
-            <p className="mt-4 rounded-2xl bg-[#f4f4f4] px-4 py-3 text-sm font-semibold text-[#0a0a0a]">
+            <p className="mt-4 rounded-2xl bg-[#1a1a1a] px-4 py-3 text-sm font-semibold text-white">
               You have no bank details saved — customers cannot pay you yet. Add them in Settings.
             </p>
           )}
@@ -152,7 +152,7 @@ function MyEvents({ adminId }: { adminId: string }) {
   return (
     <div>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-xl text-sm leading-relaxed text-[#454545]">Your events only — no other organiser can see or edit these. Publish when the flyer, details and ticket categories are ready.</p>
+        <p className="max-w-xl text-sm leading-relaxed text-[#a1a1aa]">Your events only — no other organiser can see or edit these. Publish when the flyer, details and ticket categories are ready.</p>
         <button className="btn btn-primary" onClick={() => open('new')}><Plus size={16} aria-hidden /> Create event</button>
       </div>
       {myEvents.length === 0 ? (
@@ -168,8 +168,8 @@ function MyEvents({ adminId }: { adminId: string }) {
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <h3 className="text-lg font-extrabold">{e.title}</h3>
-                      <p className="mt-0.5 text-sm text-[#454545]">{fmtDateTime(e.startsAt)} · {e.venue}, {e.city}</p>
-                      <p className="text-xs text-[#454545]">/event/{e.slug}</p>
+                      <p className="mt-0.5 text-sm text-[#a1a1aa]">{fmtDateTime(e.startsAt)} · {e.venue}, {e.city}</p>
+                      <p className="text-xs text-[#a1a1aa]">/event/{e.slug}</p>
                     </div>
                     <StatusPill status={e.status} />
                   </div>
@@ -230,25 +230,25 @@ function MyEvents({ adminId }: { adminId: string }) {
                   catch (err) { toast(err instanceof Error ? err.message : 'Upload failed.', 'error') }
                 }} />
               {form.flyerUrl ? (
-                <div className="overflow-hidden rounded-2xl border border-[#e3e3e3]">
+                <div className="overflow-hidden rounded-2xl border border-white/10">
                   <img src={form.flyerUrl} alt="Event flyer preview" className="max-h-52 w-full object-cover" />
-                  <div className="flex justify-between bg-white px-4 py-2.5 text-sm">
-                    <button type="button" className="font-bold text-[#0a0a0a]" onClick={() => flyerRef.current?.click()}>Change flyer</button>
-                    <button type="button" className="font-bold text-[#454545]" onClick={() => set('flyerUrl', '')}>Use poster cover instead</button>
+                  <div className="flex justify-between bg-[#1a1a1a] px-4 py-2.5 text-sm">
+                    <button type="button" className="font-bold text-white" onClick={() => flyerRef.current?.click()}>Change flyer</button>
+                    <button type="button" className="font-bold text-[#a1a1aa]" onClick={() => set('flyerUrl', '')}>Use poster cover instead</button>
                   </div>
                 </div>
               ) : (
                 <>
                   <button type="button" onClick={() => flyerRef.current?.click()}
-                    className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[#d4d4d4] bg-white px-4 py-5 text-sm font-semibold text-[#454545] hover:border-[#0a0a0a] hover:text-[#0a0a0a]">
+                    className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-white/20 bg-[#141414] px-4 py-5 text-sm font-semibold text-[#a1a1aa] hover:border-[#0a0a0a] hover:text-white">
                     <Upload size={18} aria-hidden /> Upload flyer image (optional)
                   </button>
                   <div className="mt-3 flex items-center gap-2">
-                    <span className="text-xs font-bold uppercase tracking-wider text-[#454545]">Or poster shade</span>
+                    <span className="text-xs font-bold uppercase tracking-wider text-[#a1a1aa]">Or poster shade</span>
                     {GRADIENTS.map((g) => (
                       <button key={g} type="button" aria-label="Choose poster shade" aria-pressed={form.gradient === g}
                         onClick={() => set('gradient', g)}
-                        className={`h-9 w-9 border border-black ${form.gradient === g ? 'ring-2 ring-[#0a0a0a] ring-offset-2' : ''}`}
+                        className={`h-9 w-9 border border-white/10 ${form.gradient === g ? 'ring-2 ring-[#0fbf5f] ring-offset-2' : ''}`}
                         style={{ background: g }} />
                     ))}
                   </div>
@@ -261,7 +261,7 @@ function MyEvents({ adminId }: { adminId: string }) {
                 <option value="published">Published — live for customers</option>
               </select>
             </Field>
-            {error && <p className="rounded-2xl bg-[#f4f4f4] px-4 py-3 text-sm font-semibold text-[#0a0a0a] sm:col-span-2" role="alert">{error}</p>}
+            {error && <p className="rounded-2xl bg-[#1a1a1a] px-4 py-3 text-sm font-semibold text-white sm:col-span-2" role="alert">{error}</p>}
             <div className="flex gap-3 sm:col-span-2">
               <button type="button" className="btn btn-ghost flex-1" onClick={() => setEditing(null)}>Cancel</button>
               <button className="btn btn-primary flex-1" disabled={busy}>{busy ? 'Saving…' : editing === 'new' ? 'Create event' : 'Save event'}</button>
@@ -317,17 +317,17 @@ function Categories({ adminId, event, saveCategory, deleteCategory }: {
         <button className="btn btn-ghost btn-sm" onClick={() => open('new')}><Plus size={14} aria-hidden /> Add category</button>
       </div>
       {cats.length === 0 ? (
-        <p className="mt-2 text-sm text-[#454545]">No categories yet — customers cannot buy until you add at least one (e.g. Regular, VIP, Table).</p>
+        <p className="mt-2 text-sm text-[#a1a1aa]">No categories yet — customers cannot buy until you add at least one (e.g. Regular, VIP, Table).</p>
       ) : (
         <ul className="mt-3 space-y-2">
           {cats.map((c) => {
             const sold = state.orders.filter((o) => o.categoryId === c.id && o.status !== 'rejected')
               .reduce((n, o) => n + o.quantity, 0)
             return (
-              <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#ffffff] px-4 py-3 text-sm">
+              <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#141414] px-4 py-3 text-sm">
                 <span>
                   <strong>{c.name}</strong> · {ngn(c.price)}
-                  <span className="block text-xs text-[#454545]">
+                  <span className="block text-xs text-[#a1a1aa]">
                     {sold}/{c.quantity} sold or reserved · max {c.maxPerOrder}/order
                     {c.saleEnd ? ` · sales end ${fmtDate(c.saleEnd)}` : ''}
                   </span>
@@ -358,7 +358,7 @@ function Categories({ adminId, event, saveCategory, deleteCategory }: {
             <div className="sm:col-span-2">
               <Field label="Description"><input className="input" value={form.description} onChange={(e) => set('description', e.target.value)} placeholder="What does this ticket include?" /></Field>
             </div>
-            {error && <p className="rounded-2xl bg-[#f4f4f4] px-4 py-3 text-sm font-semibold text-[#0a0a0a] sm:col-span-2" role="alert">{error}</p>}
+            {error && <p className="rounded-2xl bg-[#1a1a1a] px-4 py-3 text-sm font-semibold text-white sm:col-span-2" role="alert">{error}</p>}
             <div className="flex gap-3 sm:col-span-2">
               <button type="button" className="btn btn-ghost flex-1" onClick={() => setEditing(null)}>Cancel</button>
               <button className="btn btn-primary flex-1" disabled={busy}>{busy ? 'Saving…' : 'Save category'}</button>
@@ -386,7 +386,7 @@ function MyOrders({ adminId }: { adminId: string }) {
           </button>
         ))}
       </div>
-      <p className="mb-4 text-sm text-[#454545]">Check each proof against your bank alert, then approve to issue QR tickets instantly, or reject with a reason the customer will see.</p>
+      <p className="mb-4 text-sm text-[#a1a1aa]">Check each proof against your bank alert, then approve to issue QR tickets instantly, or reject with a reason the customer will see.</p>
       <OrdersTable orders={orders} />
     </div>
   )
@@ -417,7 +417,7 @@ function Customers({ adminId }: { adminId: string }) {
             <tbody>
               {rows.map((r) => (
                 <tr key={r.email}>
-                  <td><span className="font-semibold">{r.name}</span><span className="block text-xs text-[#454545]">{r.email}</span></td>
+                  <td><span className="font-semibold">{r.name}</span><span className="block text-xs text-[#a1a1aa]">{r.email}</span></td>
                   <td>{r.phone}</td><td>{r.orders}</td><td>{r.tickets}</td><td className="font-bold">{ngn(r.spent)}</td>
                 </tr>
               ))}
@@ -458,7 +458,7 @@ function MyTickets({ adminId }: { adminId: string }) {
                     <td className="font-mono font-bold">{t.code}</td>
                     <td>{ev?.title ?? '—'}</td>
                     <td>{cat?.name ?? '—'}</td>
-                    <td>{order?.customerName ?? '—'}<span className="block text-xs text-[#454545]">{order?.reference}</span></td>
+                    <td>{order?.customerName ?? '—'}<span className="block text-xs text-[#a1a1aa]">{order?.reference}</span></td>
                     <td><StatusPill status={t.status} /></td>
                     <td>{t.checkedInAt ? fmtDateTime(t.checkedInAt) : '—'}</td>
                     <td><button className="btn btn-ghost btn-sm" onClick={() => setViewing(t.id)}>View QR</button></td>
@@ -475,7 +475,7 @@ function MyTickets({ adminId }: { adminId: string }) {
             <QrImage value={ticket.code} size={210} />
             <p className="mt-3 font-mono font-extrabold">{ticket.code}</p>
             <div className="mt-2"><StatusPill status={ticket.status} /></div>
-            <p className="mt-3 text-sm text-[#454545]">This is the same QR the customer sees. Scanning it at the door marks it used.</p>
+            <p className="mt-3 text-sm text-[#a1a1aa]">This is the same QR the customer sees. Scanning it at the door marks it used.</p>
           </div>
         </Modal>
       )}
@@ -527,7 +527,7 @@ function Reports({ adminId }: { adminId: string }) {
               </tbody>
             </table>
           </div>
-          {myCats.length === 0 && <p className="mt-2 text-sm text-[#454545]">Add ticket categories to an event to see category sales.</p>}
+          {myCats.length === 0 && <p className="mt-2 text-sm text-[#a1a1aa]">Add ticket categories to an event to see category sales.</p>}
         </section>
       </div>
     </div>
@@ -555,7 +555,7 @@ function MySettings({ adminId }: { adminId: string }) {
   return (
     <form onSubmit={submit} className="card max-w-2xl space-y-4 p-6">
       <h2 className="text-lg font-extrabold">Profile & bank details</h2>
-      <p className="text-sm leading-relaxed text-[#454545]">
+      <p className="text-sm leading-relaxed text-[#a1a1aa]">
         Customers transfer ticket money directly to this account. Double-check the account number —
         a wrong digit sends your sales to a stranger.
       </p>
@@ -575,7 +575,7 @@ function MySettings({ adminId }: { adminId: string }) {
           <Field label="Account name"><input className="input" value={form.bankAccountName} onChange={(e) => set('bankAccountName', e.target.value)} placeholder="As it appears at the bank" /></Field>
         </div>
       </div>
-      {error && <p className="rounded-2xl bg-[#f4f4f4] px-4 py-3 text-sm font-semibold text-[#0a0a0a]" role="alert">{error}</p>}
+      {error && <p className="rounded-2xl bg-[#1a1a1a] px-4 py-3 text-sm font-semibold text-white" role="alert">{error}</p>}
       <button className="btn btn-primary w-full" disabled={busy}>{busy ? 'Saving…' : 'Save settings'}</button>
     </form>
   )

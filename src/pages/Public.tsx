@@ -1,8 +1,8 @@
-import { useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
-  ArrowRight, ArrowUpRight, BadgeCheck, Banknote, CalendarDays, CheckCircle2, Clock, Copy, Landmark,
-  Mail, MapPin, Minus, Phone, Plus, QrCode, Search, ShieldCheck, Ticket,
+  ArrowRight, ArrowUpRight, BadgeCheck, Banknote, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight,
+  Clock, Copy, Landmark, Mail, MapPin, Minus, Phone, Plus, QrCode, Search, ShieldCheck, Ticket,
   Upload, User, XCircle,
 } from 'lucide-react'
 import { useStore } from '../store'
@@ -16,153 +16,229 @@ export function HomePage() {
   const [query, setQuery] = useState('')
   const [city, setCity] = useState('all')
   const [organiser, setOrganiser] = useState('all')
+  const [when, setWhen] = useState('all')
+  const [showAll, setShowAll] = useState(false)
+  const featuredRef = useRef<HTMLDivElement>(null)
+  const recommendedRef = useRef<HTMLDivElement>(null)
   const published = state.events.filter((e) => e.status === 'published')
+    .sort((a, b) => +new Date(a.startsAt) - +new Date(b.startsAt))
   const cities = [...new Set(published.map((e) => e.city))].sort()
   const organisers = state.admins.filter((a) => a.role === 'admin' && a.status === 'active')
+  const now = Date.now()
+  const inWhen = (iso: string) => {
+    const t = +new Date(iso)
+    if (when === 'week') return t >= now && t <= now + 7 * 864e5
+    if (when === 'month') return t >= now && t <= now + 31 * 864e5
+    return true
+  }
+  const searching = query.trim() !== '' || city !== 'all' || organiser !== 'all' || when !== 'all'
   const results = published.filter((e) => {
     const admin = state.admins.find((a) => a.id === e.adminId)
     const hay = `${e.title} ${e.venue} ${e.city} ${admin?.displayName ?? ''}`.toLowerCase()
     return hay.includes(query.toLowerCase())
       && (city === 'all' || e.city === city)
       && (organiser === 'all' || e.adminId === organiser)
-  }).sort((a, b) => +new Date(a.startsAt) - +new Date(b.startsAt))
-  const featured = results[0]
+      && inWhen(e.startsAt)
+  })
+  const featured = published.slice(0, 6)
+  const recommended = [...published].reverse().slice(0, 8)
+  const heroEvent = featured[0]
+  const popular = showAll ? results : results.slice(0, 6)
+  const clear = () => { setQuery(''); setCity('all'); setOrganiser('all'); setWhen('all') }
+  const scrollRow = (ref: React.RefObject<HTMLDivElement | null>, dir: 1 | -1) =>
+    ref.current?.scrollBy({ left: dir * Math.min(560, ref.current.clientWidth * .85), behavior: 'smooth' })
 
-  const tilt = (e: React.PointerEvent<HTMLDivElement>) => {
-    const r = e.currentTarget.getBoundingClientRect()
-    const x = (e.clientX - r.left) / r.width - .5
-    const y = (e.clientY - r.top) / r.height - .5
-    e.currentTarget.style.transform = `perspective(900px) rotateY(${x * 10}deg) rotateX(${-y * 8}deg) translateY(-4px)`
-  }
-  const untilt = (e: React.PointerEvent<HTMLDivElement>) => { e.currentTarget.style.transform = '' }
+  /* Featured carousel auto-advance (paused for reduced motion / hidden tab) */
+  useEffect(() => {
+    const el = featuredRef.current
+    if (!el || featured.length < 2) return
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const id = window.setInterval(() => {
+      if (document.hidden) return
+      const max = el.scrollWidth - el.clientWidth
+      if (el.scrollLeft >= max - 8) el.scrollTo({ left: 0, behavior: 'smooth' })
+      else el.scrollBy({ left: Math.min(560, el.clientWidth * .85), behavior: 'smooth' })
+    }, 5000)
+    return () => window.clearInterval(id)
+  }, [featured.length])
+
+  const sectionHead = (title: string, ref?: React.RefObject<HTMLDivElement | null>, more?: React.ReactNode) => (
+    <div className="mb-5 flex items-center justify-between gap-3">
+      <h2 className="text-[22px] font-bold tracking-tight text-white sm:text-2xl">{title}</h2>
+      <div className="flex items-center gap-2">
+        {more}
+        {ref && (
+          <>
+            <button className="icon-btn !h-10 !w-10" aria-label={`Scroll ${title} back`} onClick={() => scrollRow(ref, -1)}><ChevronLeft size={18} aria-hidden /></button>
+            <button className="icon-btn !h-10 !w-10" aria-label={`Scroll ${title} forward`} onClick={() => scrollRow(ref, 1)}><ChevronRight size={18} aria-hidden /></button>
+          </>
+        )}
+      </div>
+    </div>
+  )
 
   return (
     <div>
-      {/* Hero: gig-poster type + one interactive ticket. Nothing else competes. */}
-      <section className="border-b-2 border-black pb-12 pt-10 sm:pt-14">
-        <div className="flex items-center justify-between gap-4">
-          <p className="eyebrow rise">The Takeover — Events &amp; Tickets</p>
-          <p className="mono rise hidden text-xs font-bold uppercase tracking-widest text-[#454545] sm:block">{published.length} live now</p>
-        </div>
-        <h1 className="display rise rise-1 mt-6 text-[17vw] leading-[.84] sm:text-[104px] lg:text-[128px]">
-          Your next<br />big night<br /><span className="gradient-word">starts here.</span>
-        </h1>
-        <div className="mt-10 grid items-end gap-10 lg:grid-cols-[1fr_420px]">
-          <div>
-            <p className="rise rise-2 max-w-lg text-lg leading-relaxed text-[#3f3f3f]">
-              Events from independent organisers. Pay by bank transfer, upload your proof,
-              get a unique QR ticket when your payment is verified.
-            </p>
-            <form
-              className="rise rise-3 mt-7 flex max-w-xl items-center gap-2 rounded-full border-2 border-black bg-white p-1.5"
-              onSubmit={(e) => { e.preventDefault(); document.getElementById('events')?.scrollIntoView({ behavior: 'smooth' }) }}
-              role="search"
-            >
-              <Search className="ml-3 shrink-0" size={19} aria-hidden />
-              <input
-                value={query} onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search events, venues, cities…"
-                aria-label="Search events"
-                className="min-w-0 flex-1 bg-transparent py-2 text-[15px] outline-none placeholder:text-[#6f6f6f]"
-              />
-              <button className="btn btn-primary btn-sm shrink-0" type="submit">Search</button>
-            </form>
-            <div className="rise rise-4 mono mt-6 flex flex-wrap gap-x-6 gap-y-2 text-[11px] font-bold uppercase tracking-[.16em] text-[#454545]">
-              <span className="flex items-center gap-1.5"><ShieldCheck size={14} aria-hidden /> Verified QR entry</span>
-              <span className="flex items-center gap-1.5"><Landmark size={14} aria-hidden /> Pay organisers directly</span>
-              <span className="flex items-center gap-1.5"><Ticket size={14} aria-hidden /> Single-use tickets</span>
-            </div>
+      {/* Hero: darkened flyer photo, centred headline, search panel */}
+      <section className="full-bleed relative overflow-hidden bg-[#050505]">
+        {heroEvent && (
+          <div className="absolute inset-0" aria-hidden>
+            <EventCover ev={heroEvent} className="h-full" />
+            <div className="absolute inset-0 bg-black/72" />
+            <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-transparent to-[#050505]" />
           </div>
-
-          {/* The gesture: a physical ticket that tilts toward your cursor */}
-          <div className="rise rise-2 hidden lg:block" aria-hidden onPointerMove={tilt} onPointerLeave={untilt}>
-            <div className="hero-ticket border-2 border-black bg-white shadow-[10px_10px_0_#0a0a0a]"><div className="gradient-rule" />
-              <div className="flex items-start justify-between bg-black p-6 text-white">
-                <div>
-                  <p className="mono text-[11px] font-bold uppercase tracking-[.22em] text-[#d6d6d6]">Admit one</p>
-                  <p className="display mt-2 text-3xl leading-[.92]">{featured?.title ?? 'The Takeover'}</p>
-                  <p className="mt-2 text-sm text-[#e8e8e8]">{featured ? `${fmtDate(featured.startsAt)} · ${featured.venue}, ${featured.city}` : 'thetakeover.fun'}</p>
-                </div>
-                <Ticket size={30} />
-              </div>
-              <div className="perforation mx-0 my-0" />
-              <div className="flex items-center justify-between gap-4 p-6">
-                <div>
-                  <p className="label">Ticket code</p>
-                  <p className="mono text-sm font-bold">TKT-••••-••••</p>
-                  <p className="mt-2 text-xs text-[#454545]">Unique. Single-use. Scanned at the door.</p>
-                </div>
-                <QrCode size={68} strokeWidth={1.4} />
-              </div>
-              <div className="barcode mx-6 mb-6" />
+        )}
+        <div className="relative mx-auto max-w-5xl px-4 pb-14 pt-16 text-center sm:px-6 sm:pt-24">
+          <p className="rise text-xs font-bold uppercase tracking-[.2em] text-[#0fbf5f]">The Takeover — Events &amp; Tickets</p>
+          <h1 className="rise rise-1 mx-auto mt-4 max-w-3xl text-[42px] font-extrabold leading-[1.04] tracking-tight text-white sm:text-6xl">
+            Your next big night starts here
+          </h1>
+          <p className="rise rise-2 mx-auto mt-4 max-w-xl text-base leading-relaxed text-[#d4d4d8] sm:text-lg">
+            Discover events from independent organisers, pay them directly by bank transfer,
+            and get a unique QR ticket once your payment is verified.
+          </p>
+          <form
+            className="rise rise-3 mx-auto mt-9 grid max-w-4xl gap-3 rounded-3xl border border-white/10 bg-[#141414]/95 p-3 text-left shadow-2xl sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1.4fr_auto]"
+            onSubmit={(e) => { e.preventDefault(); document.getElementById('events')?.scrollIntoView({ behavior: 'smooth' }) }}
+            role="search" aria-label="Search events"
+          >
+            <div>
+              <label className="sr-only" htmlFor="hero-city">City</label>
+              <select id="hero-city" className="search-field" value={city} onChange={(e) => setCity(e.target.value)}>
+                <option value="all">All cities</option>
+                {cities.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
             </div>
+            <div>
+              <label className="sr-only" htmlFor="hero-organiser">Organiser</label>
+              <select id="hero-organiser" className="search-field" value={organiser} onChange={(e) => setOrganiser(e.target.value)}>
+                <option value="all">All organisers</option>
+                {organisers.map((a) => <option key={a.id} value={a.id}>{a.displayName}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="sr-only" htmlFor="hero-when">When</label>
+              <select id="hero-when" className="search-field" value={when} onChange={(e) => setWhen(e.target.value)}>
+                <option value="all">Any date</option>
+                <option value="week">This week</option>
+                <option value="month">This month</option>
+              </select>
+            </div>
+            <div>
+              <label className="sr-only" htmlFor="hero-query">Search events, venues, cities</label>
+              <input id="hero-query" className="search-field" value={query} onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search events, venues, cities…" />
+            </div>
+            <button className="btn btn-primary w-full lg:w-auto" type="submit">
+              <Search size={18} aria-hidden /> Search
+            </button>
+          </form>
+          <div className="rise rise-4 mt-6 flex flex-wrap justify-center gap-x-6 gap-y-2 text-[13px] font-semibold text-[#d4d4d8]">
+            <span className="flex items-center gap-1.5"><ShieldCheck size={15} className="text-[#0fbf5f]" aria-hidden /> Verified QR entry</span>
+            <span className="flex items-center gap-1.5"><Landmark size={15} className="text-[#0fbf5f]" aria-hidden /> Pay organisers directly</span>
+            <span className="flex items-center gap-1.5"><Ticket size={15} className="text-[#0fbf5f]" aria-hidden /> Single-use tickets</span>
           </div>
         </div>
       </section>
 
-      <div className="overflow-hidden border-b border-black bg-black py-2.5 text-white" aria-hidden>
-        <div className="ticker-track flex w-max gap-10">
-          {Array.from({ length: 2 }).map((_, k) => (
-            <span key={k} className="display flex gap-10 text-lg">
-              {['Campus nights', 'Concerts', 'Comedy', 'Rooftop sessions', 'Raves', 'Homecoming'].map((w) => (
-                <span key={w} className="flex items-center gap-10">{w}<Ticket size={15} /></span>
-              ))}
-            </span>
-          ))}
-        </div>
-      </div>
-
-      <section id="events" className="scroll-mt-32 py-10">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="eyebrow">Discover</p>
-            <h2 className="display mt-2 text-5xl">Upcoming <span className="gradient-word">events</span></h2>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <label className="sr-only" htmlFor="city-filter">Filter by city</label>
-            <select id="city-filter" className="input !w-auto !rounded-full" value={city} onChange={(e) => setCity(e.target.value)}>
-              <option value="all">All cities</option>
-              {cities.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
-            <label className="sr-only" htmlFor="organiser-filter">Filter by organiser</label>
-            <select id="organiser-filter" className="input !w-auto !rounded-full" value={organiser} onChange={(e) => setOrganiser(e.target.value)}>
-              <option value="all">All organisers</option>
-              {organisers.map((a) => <option key={a.id} value={a.id}>{a.displayName}</option>)}
-            </select>
-          </div>
-        </div>
-
-        <div className="mt-6">
-          {loading ? <Skeletons /> : results.length === 0 ? (
-            <Empty title="No events found" body="Try a different search, city or organiser — new events are added by organisers all the time."
-              action={<button className="btn btn-ghost" onClick={() => { setQuery(''); setCity('all'); setOrganiser('all') }}>Clear filters</button>} />
+      {loading ? (
+        <div className="py-10"><Skeletons /></div>
+      ) : searching ? (
+        <section id="events" className="scroll-mt-24 py-10">
+          {sectionHead('Search results', undefined,
+            <button className="btn btn-outline btn-sm" onClick={clear}>Clear filters</button>)}
+          {results.length === 0 ? (
+            <Empty title="No events found" body="Try a different search, city, organiser or date — new events are added by organisers all the time."
+              action={<button className="btn btn-ghost" onClick={clear}>Clear filters</button>} />
           ) : (
-            <div className="grid gap-x-8 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {results.map((ev) => <EventCard key={ev.id} ev={ev} />)}
             </div>
           )}
-        </div>
-      </section>
+        </section>
+      ) : (
+        <>
+          {featured.length > 0 && (
+            <section className="py-10" aria-label="Featured events">
+              {sectionHead('Featured Events', featuredRef)}
+              <div ref={featuredRef} className="no-scrollbar snap-row -mx-4 flex gap-5 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6">
+                {featured.map((ev) => {
+                  const cats = state.categories.filter((c) => c.eventId === ev.id)
+                  const from = cats.length ? Math.min(...cats.map((c) => c.price)) : null
+                  return (
+                    <article key={ev.id} className="group relative w-[88vw] max-w-[640px] shrink-0 snap-start overflow-hidden rounded-2xl border border-white/10 bg-[#111113] sm:w-[600px]">
+                      <Link to={`/event/${ev.slug}`} className="block" aria-label={ev.title}>
+                        <EventCover ev={ev} className="aspect-[16/9]" />
+                        <span className="absolute left-4 top-4 rounded-full bg-[#0fbf5f] px-3 py-1 text-xs font-extrabold uppercase tracking-wide text-[#04150a]">Featured</span>
+                        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/92 via-black/55 to-transparent p-5 pt-16">
+                          <h3 className="text-2xl font-extrabold tracking-tight text-white transition group-hover:text-[#0fbf5f]">{ev.title}</h3>
+                          <p className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-[#d4d4d8]">
+                            <span className="flex items-center gap-1.5"><CalendarDays size={14} className="text-[#0fbf5f]" aria-hidden />{fmtDate(ev.startsAt)} · {fmtTime(ev.startsAt)}</span>
+                            <span className="flex items-center gap-1.5"><MapPin size={14} className="text-[#0fbf5f]" aria-hidden />{ev.venue}, {ev.city}</span>
+                          </p>
+                          <div className="mt-4 flex items-center justify-between gap-3">
+                            {from !== null && <p className="font-semibold text-white">From {ngn(from)}</p>}
+                            <span className="btn btn-primary btn-sm btn-pill">Get Tickets</span>
+                          </div>
+                        </div>
+                      </Link>
+                    </article>
+                  )
+                })}
+              </div>
+            </section>
+          )}
+
+          {recommended.length > 0 && (
+            <section className="py-4" aria-label="Recommended events">
+              {sectionHead('Recommended For You', recommendedRef)}
+              <div ref={recommendedRef} className="no-scrollbar snap-row -mx-4 flex gap-5 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6">
+                {recommended.map((ev) => (
+                  <div key={ev.id} className="w-[78vw] max-w-[340px] shrink-0 snap-start sm:w-[320px]">
+                    <EventCard ev={ev} />
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          <section id="events" className="scroll-mt-24 py-10">
+            {sectionHead('Popular Events', undefined,
+              results.length > 6 ? (
+                <button className="btn btn-outline btn-sm" onClick={() => setShowAll((v) => !v)}>
+                  {showAll ? 'View Less' : 'View More'}
+                </button>
+              ) : undefined)}
+            {popular.length === 0 ? (
+              <Empty title="No live events yet" body="Organisers have not published any events yet. Check back soon." />
+            ) : (
+              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                {popular.map((ev) => <EventCard key={ev.id} ev={ev} />)}
+              </div>
+            )}
+          </section>
+        </>
+      )}
 
       {organisers.length > 0 && (
-        <section className="border-t-2 border-black py-12">
-          <p className="eyebrow">Organisers</p>
-          <h2 className="display mt-2 text-5xl">Follow an <span className="gradient-word">organiser</span></h2>
-          <div className="mt-8 border-t border-black">
-            {organisers.map((a) => {
+        <section className="border-t border-white/10 py-12">
+          <h2 className="text-[22px] font-bold tracking-tight text-white sm:text-2xl">Follow an organiser</h2>
+          <div className="mt-5 overflow-hidden rounded-2xl border border-white/10 bg-[#111113]">
+            {organisers.map((a, i) => {
               const count = published.filter((e) => e.adminId === a.id).length
               return (
-                <Link key={a.id} to={`/${a.slug}`} className="event-row group flex items-center gap-4 border-b border-black px-2 py-5 sm:gap-6 sm:px-4">
-                  <span className="display flex h-12 w-12 shrink-0 items-center justify-center border-2 border-current text-lg">
+                <Link key={a.id} to={`/${a.slug}`}
+                  className={`event-row group flex items-center gap-4 px-5 py-5 ${i > 0 ? 'border-t border-white/8' : ''}`}>
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[rgba(15,191,95,.14)] text-base font-extrabold text-[#0fbf5f]">
                     {initials(a.displayName)}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="display block truncate text-2xl sm:text-3xl">{a.displayName}</span>
-                    <span className="row-muted mono mt-1 block truncate text-xs uppercase tracking-widest text-[#454545]">
+                    <span className="row-title block truncate text-lg font-bold text-white transition">{a.displayName}</span>
+                    <span className="mt-0.5 block truncate text-sm text-[#a1a1aa]">
                       thetakeover.fun/{a.slug} · {count} live event{count === 1 ? '' : 's'}
                     </span>
                   </span>
-                  <ArrowUpRight className="row-arrow shrink-0" size={26} aria-hidden />
+                  <ArrowUpRight className="row-arrow shrink-0 text-[#a1a1aa]" size={22} aria-hidden />
                 </Link>
               )
             })}
@@ -186,26 +262,26 @@ export function AdminPage() {
   const link = `${window.location.origin}/${admin.slug}`
   return (
     <div className="py-10">
-      <section className="overflow-hidden border-2 border-black">
-        <div className="poster-pattern bg-black p-8 text-white sm:p-12">
-          <span className="display flex h-16 w-16 items-center justify-center border-2 border-white text-2xl">
+      <section className="overflow-hidden rounded-2xl border border-white/10">
+        <div className="poster-pattern p-8 text-white sm:p-12">
+          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-[#0fbf5f] text-2xl font-extrabold text-[#04150a]">
             {initials(admin.displayName)}
           </span>
-          <h1 className="mt-4 display text-5xl">{admin.displayName}</h1>
-          {admin.bio && <p className="mt-2 max-w-2xl leading-relaxed text-white">{admin.bio}</p>}
+          <h1 className="mt-4 text-4xl font-extrabold tracking-tight sm:text-5xl">{admin.displayName}</h1>
+          {admin.bio && <p className="mt-2 max-w-2xl leading-relaxed text-[#d4d4d8]">{admin.bio}</p>}
           <div className="mt-5 flex flex-wrap items-center gap-2">
             <span className="mono rounded-full border border-white px-3 py-1.5 text-sm font-bold">thetakeover.fun/{admin.slug}</span>
             <button
-              className="btn btn-sm border-white bg-white text-black hover:bg-black hover:text-white"
+              className="btn btn-sm border-white bg-[#1a1a1a] text-white hover:bg-black hover:text-white"
               onClick={async () => { await navigator.clipboard.writeText(link).catch(() => {}); toast('Organiser link copied.') }}
             >
               <Copy size={15} aria-hidden /> Copy link
             </button>
-            {admin.status === 'suspended' && <span className="rounded-full bg-[#0a0a0a] px-3 py-1.5 text-sm font-bold">Sales paused by platform</span>}
+            {admin.status === 'suspended' && <span className="rounded-full bg-[#1a1a1a] px-3 py-1.5 text-sm font-bold text-[#f87171]">Sales paused by platform</span>}
           </div>
         </div>
       </section>
-      <h2 className="mt-10 display text-3xl">Events by {admin.displayName}</h2>
+      <h2 className="mt-10 text-2xl font-bold tracking-tight text-white">Events by {admin.displayName}</h2>
       <div className="mt-5">
         {events.length === 0 ? (
           <Empty title="No live events yet" body={`${admin.displayName} has not published any events yet. Check back soon.`} />
@@ -293,11 +369,11 @@ export function EventPage() {
   if (done) {
     return (
       <div className="mx-auto max-w-2xl py-14 text-center">
-        <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#f4f4f4] text-[#0a0a0a]">
+        <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#1a1a1a] text-white">
           <CheckCircle2 size={32} aria-hidden />
         </span>
-        <h1 className="mt-5 display text-4xl">Order received</h1>
-        <p className="mt-3 leading-relaxed text-[#454545]">
+        <h1 className="mt-5 font-extrabold tracking-tight text-white text-4xl">Order received</h1>
+        <p className="mt-3 leading-relaxed text-[#a1a1aa]">
           Your payment proof is with <strong>{admin?.displayName}</strong> for verification.
           Once approved, your QR ticket{done.quantity > 1 ? 's' : ''} will appear under your order reference.
         </p>
@@ -310,10 +386,10 @@ export function EventPage() {
             <StatusPill status={done.status} />
           </div>
           <dl className="mt-4 grid gap-2 text-sm">
-            <div className="flex justify-between"><dt className="text-[#454545]">Event</dt><dd className="font-semibold">{ev.title}</dd></div>
-            <div className="flex justify-between"><dt className="text-[#454545]">Tickets</dt><dd className="font-semibold">{done.quantity} × {selected?.name}</dd></div>
-            <div className="flex justify-between"><dt className="text-[#454545]">Total paid</dt><dd className="font-semibold">{ngn(done.total)}</dd></div>
-            <div className="flex justify-between"><dt className="text-[#454545]">Email</dt><dd className="font-semibold">{done.customerEmail}</dd></div>
+            <div className="flex justify-between"><dt className="text-[#a1a1aa]">Event</dt><dd className="font-semibold">{ev.title}</dd></div>
+            <div className="flex justify-between"><dt className="text-[#a1a1aa]">Tickets</dt><dd className="font-semibold">{done.quantity} × {selected?.name}</dd></div>
+            <div className="flex justify-between"><dt className="text-[#a1a1aa]">Total paid</dt><dd className="font-semibold">{ngn(done.total)}</dd></div>
+            <div className="flex justify-between"><dt className="text-[#a1a1aa]">Email</dt><dd className="font-semibold">{done.customerEmail}</dd></div>
           </dl>
           <button
             className="btn btn-ghost mt-5 w-full"
@@ -334,29 +410,36 @@ export function EventPage() {
 
   return (
     <div className="py-8">
-      <Link to={admin ? `/${admin.slug}` : '/'} className="text-sm font-bold text-[#0a0a0a] hover:underline">
+      <Link to={admin ? `/${admin.slug}` : '/'} className="text-sm font-bold text-white hover:underline">
         ← {admin ? `More from ${admin.displayName}` : 'All events'}
       </Link>
-      <div className="mt-4 grid gap-8 lg:grid-cols-[1.15fr_.85fr]">
+      <section className="group relative mt-4 overflow-hidden rounded-2xl border border-white/10">
+        <EventCover ev={ev} className="h-[340px] sm:h-[440px]" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/94 via-black/45 to-transparent" aria-hidden />
+        <div className="absolute inset-x-0 bottom-0 p-6 sm:p-8">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0fbf5f] px-3.5 py-1.5 text-[13px] font-extrabold text-[#04150a]">
+            <CalendarDays size={14} aria-hidden /> {fmtDate(ev.startsAt)} · {fmtTime(ev.startsAt)}
+          </span>
+          <h1 className="mt-3 max-w-3xl text-4xl font-extrabold tracking-tight text-white sm:text-5xl">{ev.title}</h1>
+          <p className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-medium text-[#d4d4d8]">
+            <span className="flex items-center gap-1.5"><MapPin size={15} className="text-[#0fbf5f]" aria-hidden /> {ev.venue}, {ev.city}</span>
+            {admin && (
+              <Link to={`/${admin.slug}`} className="flex items-center gap-1.5 transition hover:text-[#0fbf5f]">
+                <BadgeCheck size={15} className="text-[#0fbf5f]" aria-hidden /> {admin.displayName}
+              </Link>
+            )}
+          </p>
+          <a href="#buy" className="btn btn-primary btn-pill mt-5">Get Tickets</a>
+        </div>
+      </section>
+      <div className="mt-8 grid gap-8 lg:grid-cols-[1.15fr_.85fr]">
         <div>
-          <div className="card overflow-hidden">
-            <EventCover ev={ev} className="h-64 sm:h-80" />
-            <div className="p-6 sm:p-8">
-              <h1 className="display text-4xl sm:text-4xl">{ev.title}</h1>
-              <div className="mt-4 flex flex-wrap gap-2">
-                <span className="chip"><CalendarDays size={14} aria-hidden /> {fmtDate(ev.startsAt)} · {fmtTime(ev.startsAt)}</span>
-                <span className="chip"><MapPin size={14} aria-hidden /> {ev.venue}, {ev.city}</span>
-                {admin && (
-                  <Link to={`/${admin.slug}`} className="chip hover:bg-[#eeeeee]">
-                    <BadgeCheck size={14} aria-hidden /> {admin.displayName}
-                  </Link>
-                )}
-              </div>
-              <p className="mt-5 whitespace-pre-line leading-relaxed text-[#262626]">{ev.description}</p>
-            </div>
+          <div className="card p-6 sm:p-8">
+            <h2 className="text-xl font-bold text-white">About this event</h2>
+            <p className="mt-3 whitespace-pre-line leading-relaxed text-[#d4d4d8]">{ev.description}</p>
           </div>
 
-          <h2 className="mt-8 display text-3xl">Ticket categories</h2>
+          <h2 className="mt-8 text-[22px] font-bold tracking-tight text-white">Ticket Types</h2>
           <div className="mt-4 space-y-3" role="radiogroup" aria-label="Ticket categories">
             {cats.length === 0 && <Empty title="No tickets on sale" body="The organiser has not added ticket categories yet." />}
             {cats.map((c) => {
@@ -367,19 +450,19 @@ export function EventPage() {
                 <button
                   key={c.id} type="button" role="radio" aria-checked={active} disabled={st !== 'open'}
                   onClick={() => { setCategoryId(c.id); setQty(1) }}
-                  className={`card w-full p-5 text-left ${active ? '!border-[#0a0a0a] ring-2 ring-[#0a0a0a]/25' : ''} ${st !== 'open' ? 'opacity-60' : 'card-hover cursor-pointer'}`}
+                  className={`card w-full p-5 text-left ${active ? '!border-[#0fbf5f] ring-1 ring-[#0fbf5f]/50' : ''} ${st !== 'open' ? 'opacity-60' : 'card-hover cursor-pointer'}`}
                 >
                   <span className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-lg font-extrabold">{c.name}</span>
-                    <span className="gradient-ink text-lg font-extrabold">{ngn(c.price)}</span>
+                    <span className="text-lg font-extrabold text-[#0fbf5f]">{ngn(c.price)}</span>
                   </span>
-                  {c.description && <span className="mt-1 block text-sm text-[#454545]">{c.description}</span>}
-                  <span className="mt-3 flex flex-wrap gap-2 text-xs font-semibold text-[#454545]">
-                    <span className="chip !bg-white">
+                  {c.description && <span className="mt-1 block text-sm text-[#a1a1aa]">{c.description}</span>}
+                  <span className="mt-3 flex flex-wrap gap-2 text-xs font-semibold text-[#a1a1aa]">
+                    <span className="chip">
                       {st === 'open' ? `${left} left` : st === 'soldout' ? 'Sold out' : st === 'soon' ? `Opens ${fmtDateTime(c.saleStart)}` : 'Sales closed'}
                     </span>
-                    {c.saleEnd && st === 'open' && <span className="chip !bg-white"><Clock size={12} aria-hidden /> Until {fmtDate(c.saleEnd)}</span>}
-                    <span className="chip !bg-white">Max {c.maxPerOrder} per order</span>
+                    {c.saleEnd && st === 'open' && <span className="chip"><Clock size={12} aria-hidden /> Until {fmtDate(c.saleEnd)}</span>}
+                    <span className="chip">Max {c.maxPerOrder} per order</span>
                   </span>
                 </button>
               )
@@ -388,17 +471,17 @@ export function EventPage() {
         </div>
 
         {/* Purchase flow */}
-        <aside className="lg:sticky lg:top-32 lg:self-start">
+        <aside id="buy" className="scroll-mt-24 lg:sticky lg:top-24 lg:self-start">
           <form onSubmit={submit} className="card p-6" aria-label="Buy tickets">
-            <h2 className="flex items-center gap-2 text-xl font-extrabold"><Ticket className="text-[#0a0a0a]" aria-hidden /> Buy tickets</h2>
+            <h2 className="flex items-center gap-2 text-xl font-extrabold"><Ticket className="text-white" aria-hidden /> Buy tickets</h2>
             {!selected ? (
-              <p className="mt-3 text-sm text-[#454545]">Tickets are not on sale for this event yet.</p>
+              <p className="mt-3 text-sm text-[#a1a1aa]">Tickets are not on sale for this event yet.</p>
             ) : (
               <>
-                <div className="mt-4 flex items-center justify-between rounded-2xl bg-[#f4f4f4] p-4">
+                <div className="mt-4 flex items-center justify-between rounded-2xl bg-[#1a1a1a] p-4">
                   <div>
                     <p className="font-extrabold">{selected.name}</p>
-                    <p className="text-sm text-[#454545]">{ngn(selected.price)} each</p>
+                    <p className="text-sm text-[#a1a1aa]">{ngn(selected.price)} each</p>
                   </div>
                   <div className="flex items-center gap-2">
                     <button type="button" className="icon-btn !h-10 !w-10" aria-label="Decrease quantity"
@@ -408,7 +491,7 @@ export function EventPage() {
                       onClick={() => setQty((q) => Math.min(maxQty, q + 1))}><Plus size={16} aria-hidden /></button>
                   </div>
                 </div>
-                <p className="mt-3 flex justify-between text-base"><span className="text-[#454545]">Total</span><strong className="gradient-ink text-xl">{ngn(total)}</strong></p>
+                <p className="mt-3 flex justify-between text-base"><span className="text-[#a1a1aa]">Total</span><strong className="text-xl text-[#0fbf5f]">{ngn(total)}</strong></p>
 
                 <div className="mt-5 space-y-4">
                   <Field label="Full name">
@@ -422,28 +505,28 @@ export function EventPage() {
                   </Field>
                 </div>
 
-                <div className="mt-6 rounded-2xl border border-[#d4d4d4] bg-[#ffffff] p-4">
-                  <h3 className="flex items-center gap-2 font-extrabold"><Landmark size={18} className="text-[#0a0a0a]" aria-hidden /> Pay by bank transfer</h3>
-                  <p className="mt-1.5 text-sm leading-relaxed text-[#454545]">
-                    Transfer <strong className="text-[#0a0a0a]">{ngn(total)}</strong> to {admin?.displayName}’s account below, then upload your proof.
+                <div className="mt-6 rounded-2xl border border-white/15 bg-[#141414] p-4">
+                  <h3 className="flex items-center gap-2 font-extrabold"><Landmark size={18} className="text-white" aria-hidden /> Pay by bank transfer</h3>
+                  <p className="mt-1.5 text-sm leading-relaxed text-[#a1a1aa]">
+                    Transfer <strong className="text-white">{ngn(total)}</strong> to {admin?.displayName}’s account below, then upload your proof.
                   </p>
                   {admin?.bankAccountNumber ? (
                     <dl className="mt-3 space-y-1.5 text-sm">
-                      <div className="flex justify-between gap-2"><dt className="text-[#454545]">Bank</dt><dd className="font-bold">{admin.bankName}</dd></div>
+                      <div className="flex justify-between gap-2"><dt className="text-[#a1a1aa]">Bank</dt><dd className="font-bold">{admin.bankName}</dd></div>
                       <div className="flex items-center justify-between gap-2">
-                        <dt className="text-[#454545]">Account number</dt>
+                        <dt className="text-[#a1a1aa]">Account number</dt>
                         <dd className="flex items-center gap-1.5 font-mono font-bold">
                           {admin.bankAccountNumber}
-                          <button type="button" className="text-[#0a0a0a]" aria-label="Copy account number"
+                          <button type="button" className="text-white" aria-label="Copy account number"
                             onClick={async () => { await navigator.clipboard.writeText(admin.bankAccountNumber).catch(() => {}); toast('Account number copied.') }}>
                             <Copy size={14} aria-hidden />
                           </button>
                         </dd>
                       </div>
-                      <div className="flex justify-between gap-2"><dt className="text-[#454545]">Account name</dt><dd className="font-bold">{admin.bankAccountName}</dd></div>
+                      <div className="flex justify-between gap-2"><dt className="text-[#a1a1aa]">Account name</dt><dd className="font-bold">{admin.bankAccountName}</dd></div>
                     </dl>
                   ) : (
-                    <p className="mt-2 text-sm font-semibold text-[#0a0a0a]">This organiser has not added bank details yet — contact them before paying.</p>
+                    <p className="mt-2 text-sm font-semibold text-white">This organiser has not added bank details yet — contact them before paying.</p>
                   )}
                 </div>
 
@@ -452,16 +535,16 @@ export function EventPage() {
                   <input ref={fileRef} type="file" accept="image/*" className="sr-only" aria-label="Upload payment proof"
                     onChange={(e) => void onProof(e.target.files?.[0])} />
                   {proofUrl ? (
-                    <div className="overflow-hidden rounded-2xl border border-[#e3e3e3]">
+                    <div className="overflow-hidden rounded-2xl border border-white/10">
                       <img src={proofUrl} alt="Your payment proof" className="max-h-56 w-full object-contain bg-white" />
-                      <div className="flex items-center justify-between gap-2 bg-white px-4 py-2.5 text-sm">
+                      <div className="flex items-center justify-between gap-2 bg-[#1a1a1a] px-4 py-2.5 text-sm">
                         <span className="min-w-0 truncate font-semibold">{proofName || 'Proof uploaded'}</span>
-                        <button type="button" className="shrink-0 font-bold text-[#0a0a0a]" onClick={() => fileRef.current?.click()}>Change</button>
+                        <button type="button" className="shrink-0 font-bold text-white" onClick={() => fileRef.current?.click()}>Change</button>
                       </div>
                     </div>
                   ) : (
                     <button type="button" onClick={() => fileRef.current?.click()}
-                      className="flex w-full flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-[#d4d4d4] bg-white px-4 py-7 text-sm font-semibold text-[#454545] transition hover:border-[#0a0a0a] hover:text-[#0a0a0a]">
+                      className="flex w-full flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-white/20 bg-[#141414] px-4 py-7 text-sm font-semibold text-[#a1a1aa] transition hover:border-[#0a0a0a] hover:text-white">
                       <Upload size={22} aria-hidden /> Upload transfer receipt / screenshot
                       <span className="text-xs font-normal">Image, up to 5MB</span>
                     </button>
@@ -471,7 +554,7 @@ export function EventPage() {
                 <button className="btn btn-primary mt-6 w-full" disabled={submitting || saleState(selected) !== 'open'}>
                   {submitting ? 'Submitting…' : `Submit order · ${ngn(total)}`}
                 </button>
-                <p className="mt-3 text-center text-xs leading-relaxed text-[#454545]">
+                <p className="mt-3 text-center text-xs leading-relaxed text-[#a1a1aa]">
                   Your order stays <strong>pending</strong> until {admin?.displayName} verifies the transfer.
                   Then your QR ticket appears under your order reference.
                 </p>
@@ -511,9 +594,9 @@ export function OrderLookupPage() {
 
   return (
     <div className="mx-auto max-w-2xl py-12">
-      <p className="eyebrow text-center text-[#0a0a0a]">Order lookup</p>
-      <h1 className="mt-2 text-center display text-5xl">Find my ticket</h1>
-      <p className="mx-auto mt-3 max-w-md text-center leading-relaxed text-[#454545]">
+      <p className="eyebrow text-center text-white">Order lookup</p>
+      <h1 className="mt-2 text-center font-extrabold tracking-tight text-white text-5xl">Find my ticket</h1>
+      <p className="mx-auto mt-3 max-w-md text-center leading-relaxed text-[#a1a1aa]">
         Enter the order reference from your purchase and the email you used. Approved orders show their QR tickets here.
       </p>
       <form onSubmit={search} className="card mt-8 space-y-4 p-6">
@@ -536,22 +619,22 @@ export function OrderLookupPage() {
             <div>
               <p className="label">Order {result.order.reference}</p>
               <h2 className="text-xl font-extrabold">{ev?.title ?? 'Event'}</h2>
-              <p className="mt-1 text-sm text-[#454545]">
+              <p className="mt-1 text-sm text-[#a1a1aa]">
                 {result.order.quantity} × {cat?.name ?? 'Ticket'} · {ngn(result.order.total)} · {admin?.displayName}
               </p>
-              {ev && <p className="mt-1 flex items-center gap-1.5 text-sm text-[#454545]"><CalendarDays size={14} aria-hidden /> {fmtDateTime(ev.startsAt)} · {ev.venue}, {ev.city}</p>}
+              {ev && <p className="mt-1 flex items-center gap-1.5 text-sm text-[#a1a1aa]"><CalendarDays size={14} aria-hidden /> {fmtDateTime(ev.startsAt)} · {ev.venue}, {ev.city}</p>}
             </div>
             <StatusPill status={result.order.status} />
           </div>
 
           {result.order.status === 'pending' && (
-            <div className="mt-5 flex gap-3 rounded-2xl bg-[#f4f4f4] p-4 text-sm leading-relaxed text-[#262626]">
+            <div className="mt-5 flex gap-3 rounded-2xl bg-[#1a1a1a] p-4 text-sm leading-relaxed text-[#e4e4e7]">
               <Clock className="mt-0.5 shrink-0" size={18} aria-hidden />
               <p>Payment verification is pending with {admin?.displayName}. Your QR ticket will appear here once approved — check back soon.</p>
             </div>
           )}
           {result.order.status === 'rejected' && (
-            <div className="mt-5 flex gap-3 rounded-2xl bg-[#f4f4f4] p-4 text-sm leading-relaxed text-[#0a0a0a]">
+            <div className="mt-5 flex gap-3 rounded-2xl bg-[#1a1a1a] p-4 text-sm leading-relaxed text-white">
               <XCircle className="mt-0.5 shrink-0" size={18} aria-hidden />
               <p>This order was rejected{result.order.rejectReason ? `: ${result.order.rejectReason}` : '.'} Contact {admin?.displayName} if you believe this is a mistake.</p>
             </div>
@@ -559,20 +642,20 @@ export function OrderLookupPage() {
           {result.order.status === 'approved' && (
             <div className="mt-6 space-y-4">
               {result.tickets.map((t, i) => (
-                <div key={t.id} className="flex flex-col items-center gap-4 border-2 border-black bg-white p-6 shadow-[6px_6px_0_#0a0a0a] text-center sm:flex-row sm:text-left">
+                <div key={t.id} className="card flex flex-col items-center gap-4 p-6 text-center sm:flex-row sm:text-left">
                   <QrImage value={t.code} size={150} label={`QR ticket ${i + 1} of ${result.tickets.length}, code ${t.code}`} />
                   <div>
                     <p className="label">Ticket {i + 1} of {result.tickets.length} · {cat?.name}</p>
                     <p className="font-mono text-lg font-extrabold">{t.code}</p>
-                    <p className="mt-1 text-sm text-[#454545]">{result.order.customerName}</p>
+                    <p className="mt-1 text-sm text-[#a1a1aa]">{result.order.customerName}</p>
                     <div className="mt-2"><StatusPill status={t.status} /></div>
-                    <p className="mt-2 text-xs text-[#454545]">
+                    <p className="mt-2 text-xs text-[#a1a1aa]">
                       {t.status === 'used' ? 'Already checked in — this QR cannot be used again.' : 'Show this QR at the entrance. Each ticket admits one person, once.'}
                     </p>
                   </div>
                 </div>
               ))}
-              {result.tickets.length === 0 && <p className="text-sm text-[#454545]">Approved — tickets are being generated. Refresh in a moment.</p>}
+              {result.tickets.length === 0 && <p className="text-sm text-[#a1a1aa]">Approved — tickets are being generated. Refresh in a moment.</p>}
             </div>
           )}
         </section>
@@ -585,9 +668,9 @@ export function OrderLookupPage() {
 function StaticShell({ eyebrow, title, children }: { eyebrow: string; title: string; children: React.ReactNode }) {
   return (
     <div className="mx-auto max-w-3xl py-12">
-      <p className="eyebrow text-[#0a0a0a]">{eyebrow}</p>
-      <h1 className="mt-2 display text-5xl">{title}</h1>
-      <div className="mt-6 space-y-5 leading-relaxed text-[#262626]">{children}</div>
+      <p className="eyebrow text-white">{eyebrow}</p>
+      <h1 className="mt-2 font-extrabold tracking-tight text-white text-5xl">{title}</h1>
+      <div className="mt-6 space-y-5 leading-relaxed text-[#e4e4e7]">{children}</div>
     </div>
   )
 }
@@ -605,15 +688,15 @@ export function HowItWorksPage() {
       <div className="space-y-4">
         {steps.map((s, i) => (
           <div key={s.title} className="card flex gap-4 p-6">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#f4f4f4] text-[#0a0a0a]">{s.icon}</span>
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#1a1a1a] text-white">{s.icon}</span>
             <div>
               <h2 className="font-extrabold">{i + 1}. {s.title}</h2>
-              <p className="mt-1 text-[15px] text-[#454545]">{s.body}</p>
+              <p className="mt-1 text-[15px] text-[#a1a1aa]">{s.body}</p>
             </div>
           </div>
         ))}
       </div>
-      <p>Organisers: accounts are created by the platform Super Admin only. If you run events and want in, reach out via the <Link className="font-bold text-[#0a0a0a] hover:underline" to="/contact">contact page</Link>.</p>
+      <p>Organisers: accounts are created by the platform Super Admin only. If you run events and want in, reach out via the <Link className="font-bold text-white hover:underline" to="/contact">contact page</Link>.</p>
       <Link to="/" className="btn btn-primary">Browse events <ArrowRight size={16} aria-hidden /></Link>
     </StaticShell>
   )
@@ -657,18 +740,18 @@ export function ContactPage() {
       <p>Questions about a specific event or payment? Contact that event’s organiser first — their name is on the event page and your order. For platform issues, organiser accounts, or anything unresolved, message us below.</p>
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="card p-5">
-          <Mail className="text-[#0a0a0a]" aria-hidden />
+          <Mail className="text-white" aria-hidden />
           <h2 className="mt-2 font-extrabold">Email</h2>
-          <p className="mt-1 text-sm text-[#454545]">hello@thetakeover.fun</p>
+          <p className="mt-1 text-sm text-[#a1a1aa]">hello@thetakeover.fun</p>
         </div>
         <div className="card p-5">
-          <Phone className="text-[#0a0a0a]" aria-hidden />
+          <Phone className="text-white" aria-hidden />
           <h2 className="mt-2 font-extrabold">Organisers on the platform</h2>
-          <p className="mt-1 text-sm text-[#454545]">{state.admins.filter((a) => a.role === 'admin').length} independent organisers, each reachable via their page.</p>
+          <p className="mt-1 text-sm text-[#a1a1aa]">{state.admins.filter((a) => a.role === 'admin').length} independent organisers, each reachable via their page.</p>
         </div>
       </div>
       {sent ? (
-        <div className="card flex items-center gap-3 p-6 font-semibold text-[#0a0a0a]">
+        <div className="card flex items-center gap-3 p-6 font-semibold text-white">
           <CheckCircle2 aria-hidden /> Message noted. In demo mode nothing is sent — email hello@thetakeover.fun for a real reply.
         </div>
       ) : (
@@ -686,9 +769,9 @@ export function ContactPage() {
 export function NotFoundPage({ title = 'Page not found', body = 'That page does not exist — it may be an organiser link that has changed, or a mistyped address.' }: { title?: string; body?: string }) {
   return (
     <div className="mx-auto max-w-xl py-20 text-center">
-      <p className="eyebrow text-[#0a0a0a]">404</p>
-      <h1 className="mt-2 display text-5xl">{title}</h1>
-      <p className="mt-3 leading-relaxed text-[#454545]">{body}</p>
+      <p className="eyebrow text-white">404</p>
+      <h1 className="mt-2 font-extrabold tracking-tight text-white text-5xl">{title}</h1>
+      <p className="mt-3 leading-relaxed text-[#a1a1aa]">{body}</p>
       <div className="mt-7 flex flex-wrap justify-center gap-3">
         <Link to="/" className="btn btn-primary">Browse events</Link>
         <Link to="/order-lookup" className="btn btn-ghost">Find my ticket</Link>

@@ -1,101 +1,171 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import {
-  CalendarDays, LayoutDashboard, LogOut, MapPin, Search, ShieldCheck, Ticket, X,
+  CalendarDays, LayoutDashboard, LogOut, MapPin, Menu, Plus, Search, ShieldCheck, Ticket, User, X,
 } from 'lucide-react'
 import { useStore } from '../store'
 import type { EventItem } from '../types'
 import { fmtDate, fmtTime, initials, ngn } from '../utils'
 
-export function Logo({ inverse = false }: { inverse?: boolean }) {
+export function Logo() {
   const { state } = useStore()
   return (
     <Link to="/" className="flex items-center gap-2.5" aria-label={`${state.settings.platformName} home`}>
-      <span className={`flex h-11 w-11 items-center justify-center ${inverse ? 'bg-white text-black' : 'text-white'}`} style={inverse ? undefined : { background: 'var(--grad-deep)' }}>
-        <Ticket size={21} aria-hidden />
+      <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0fbf5f] text-[#04150a]">
+        <Ticket size={20} aria-hidden />
       </span>
       <span className="leading-none">
-        <span className="display block text-[21px]">{state.settings.platformName}</span>
-        <span className={`mono mt-0.5 block text-[10px] font-bold uppercase tracking-[.18em] ${inverse ? 'text-[#d6d6d6]' : 'text-[#454545]'}`}>thetakeover.fun</span>
+        <span className="block text-[19px] font-extrabold tracking-tight text-white">{state.settings.platformName}</span>
+        <span className="mt-0.5 block text-[11px] font-medium text-[#a1a1aa]">thetakeover.fun</span>
       </span>
     </Link>
   )
 }
 
+const NAV = [
+  { to: '/', label: 'Events', end: true },
+  { to: '/how-it-works', label: 'How it works', end: false },
+  { to: '/order-lookup', label: 'Find my ticket', end: false },
+  { to: '/contact', label: 'Contact', end: false },
+]
+
 export function Header() {
   const { currentUser, logout, toast } = useStore()
   const navigate = useNavigate()
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+  const dash = currentUser?.role === 'super_admin' ? '/super-admin' : '/dashboard'
   return (
-    <header className="sticky top-0 z-40 border-b-2 border-black bg-white/95 backdrop-blur">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+    <header className="sticky top-0 z-40 border-b border-white/10 bg-[#050505]/95 backdrop-blur">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
         <Logo />
-        <nav className="pill-bar hidden md:flex" aria-label="Main">
-          <NavLink to="/" end className={({ isActive }) => `navlink ${isActive ? 'active' : ''}`}>Events</NavLink>
-          <NavLink to="/how-it-works" className={({ isActive }) => `navlink ${isActive ? 'active' : ''}`}>How it works</NavLink>
-          <NavLink to="/order-lookup" className={({ isActive }) => `navlink ${isActive ? 'active' : ''}`}>Find my ticket</NavLink>
+        <nav className="hidden items-center gap-1 lg:flex" aria-label="Main">
+          {NAV.map((n) => (
+            <NavLink key={n.to} to={n.to} end={n.end}
+              className={({ isActive }) => `rounded-full px-4 py-2.5 text-sm font-semibold transition ${isActive ? 'text-[#0fbf5f]' : 'text-[#a1a1aa] hover:text-white'}`}>
+              {n.label}
+            </NavLink>
+          ))}
         </nav>
         <div className="flex items-center gap-2">
           {currentUser ? (
             <>
-              <button
-                className="btn btn-primary btn-sm"
-                onClick={() => navigate(currentUser.role === 'super_admin' ? '/super-admin' : '/dashboard')}
-              >
+              <button className="btn btn-primary btn-sm btn-pill hidden sm:inline-flex" onClick={() => navigate(dash)}>
                 {currentUser.role === 'super_admin' ? <ShieldCheck size={16} aria-hidden /> : <LayoutDashboard size={16} aria-hidden />}
-                <span className="hidden sm:inline">Dashboard</span>
+                Dashboard
               </button>
-              <button
-                className="icon-btn" aria-label={`Log out ${currentUser.displayName}`} title="Log out"
-                onClick={async () => { await logout(); toast('Logged out. See you soon.', 'info'); navigate('/') }}
-              >
-                <LogOut size={18} aria-hidden />
+              <button className="icon-btn" aria-label={`Account: ${currentUser.displayName}. Open dashboard`} title={currentUser.displayName}
+                onClick={() => navigate(dash)}>
+                <span className="text-xs font-extrabold">{initials(currentUser.displayName)}</span>
               </button>
             </>
           ) : (
-            <Link to="/login" className="btn btn-primary btn-sm">Organiser login</Link>
+            <>
+              <Link to="/login" className="icon-btn" aria-label="Organiser login" title="Organiser login">
+                <User size={18} aria-hidden />
+              </Link>
+              <Link to="/login" className="btn btn-primary btn-sm btn-pill hidden sm:inline-flex">Organiser login</Link>
+            </>
           )}
+          <button className="icon-btn lg:hidden" aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(true)}>
+            <Menu size={19} aria-hidden />
+          </button>
         </div>
       </div>
-      <nav className="pill-bar mx-4 mb-3 md:hidden" aria-label="Main mobile">
-        <NavLink to="/" end className={({ isActive }) => `navlink ${isActive ? 'active' : ''}`}>Events</NavLink>
-        <NavLink to="/how-it-works" className={({ isActive }) => `navlink ${isActive ? 'active' : ''}`}>How it works</NavLink>
-        <NavLink to="/order-lookup" className={({ isActive }) => `navlink ${isActive ? 'active' : ''}`}>Find my ticket</NavLink>
-        <NavLink to="/contact" className={({ isActive }) => `navlink ${isActive ? 'active' : ''}`}>Contact</NavLink>
-      </nav>
+      {open && (
+        <div className="fixed inset-0 z-[70] lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
+          <button className="absolute inset-0 bg-black/70" aria-label="Close menu" onClick={() => setOpen(false)} />
+          <div className="drawer-panel absolute right-0 top-0 flex h-full w-[min(320px,85vw)] flex-col border-l border-white/10 bg-[#0a0a0a] p-5">
+            <div className="flex items-center justify-between">
+              <Logo />
+              <button className="icon-btn" aria-label="Close menu" onClick={() => setOpen(false)}><X size={18} aria-hidden /></button>
+            </div>
+            <nav className="mt-8 flex flex-col gap-1" aria-label="Menu">
+              {NAV.map((n) => (
+                <NavLink key={n.to} to={n.to} end={n.end} onClick={() => setOpen(false)}
+                  className={({ isActive }) => `rounded-xl px-4 py-3.5 text-base font-bold transition ${isActive ? 'bg-[#141414] text-[#0fbf5f]' : 'text-white hover:bg-[#141414]'}`}>
+                  {n.label}
+                </NavLink>
+              ))}
+              {currentUser ? (
+                <>
+                  <Link to={dash} onClick={() => setOpen(false)} className="rounded-xl px-4 py-3.5 text-base font-bold text-white hover:bg-[#141414]">Dashboard</Link>
+                  <button className="rounded-xl px-4 py-3.5 text-left text-base font-bold text-white hover:bg-[#141414]"
+                    onClick={async () => { setOpen(false); await logout(); toast('Logged out. See you soon.', 'info'); navigate('/') }}>
+                    <span className="flex items-center gap-2"><LogOut size={17} aria-hidden /> Log out</span>
+                  </button>
+                </>
+              ) : (
+                <Link to="/login" onClick={() => setOpen(false)} className="btn btn-primary mt-4 w-full">Organiser login</Link>
+              )}
+            </nav>
+            <p className="mt-auto text-xs leading-relaxed text-[#a1a1aa]">Events from independent organisers. Unique QR tickets, verified at the door.</p>
+          </div>
+        </div>
+      )}
     </header>
   )
 }
 
 export function Footer() {
-  const { state, demo } = useStore()
+  const { state, demo, toast } = useStore()
+  const [email, setEmail] = useState('')
+  const words = ['Concerts', 'Campus nights', 'Comedy', 'Rooftop sessions', 'Raves', 'Homecoming', 'Festivals', 'After-parties']
   return (
-    <footer className="mt-24 bg-black text-white">
-      <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:grid-cols-3 sm:px-6">
+    <footer className="mt-20 border-t border-white/10 bg-[#050505] text-white">
+      <div className="overflow-hidden border-b border-white/10 py-4" aria-hidden>
+        <div className="ticker-track flex w-max">
+          {Array.from({ length: 2 }).map((_, k) => (
+            <span key={k} className="flex items-center">
+              {words.map((w) => (
+                <span key={w} className="flex items-center text-sm font-extrabold uppercase tracking-[.18em]">
+                  <span className="px-5">{w}</span><Plus size={15} className="text-[#0fbf5f]" />
+                </span>
+              ))}
+            </span>
+          ))}
+        </div>
+      </div>
+      <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:grid-cols-2 sm:px-6 lg:grid-cols-4">
         <div>
-          <Logo inverse />
-          <p className="mt-4 max-w-xs text-sm leading-relaxed text-[#e8e8e8]">
+          <Logo />
+          <p className="mt-4 max-w-xs text-sm leading-relaxed text-[#a1a1aa]">
             One platform, many independent organisers. Every event, payment and ticket is tied to its organiser.
           </p>
           {demo && <span className="chip mt-3">Demo mode — sample data, stored in your browser</span>}
         </div>
         <nav aria-label="Platform">
           <h3 className="label">Platform</h3>
-          <ul className="space-y-2 text-sm font-semibold">
-            <li><Link className="hover:underline hover:underline-offset-4" to="/">Browse events</Link></li>
-            <li><Link className="hover:underline hover:underline-offset-4" to="/how-it-works">How it works</Link></li>
-            <li><Link className="hover:underline hover:underline-offset-4" to="/order-lookup">Find my ticket</Link></li>
-            <li><Link className="hover:underline hover:underline-offset-4" to="/login">Organiser login</Link></li>
+          <ul className="space-y-2.5 text-sm font-semibold">
+            <li><Link className="text-[#d4d4d8] transition hover:text-[#0fbf5f]" to="/">Browse events</Link></li>
+            <li><Link className="text-[#d4d4d8] transition hover:text-[#0fbf5f]" to="/how-it-works">How it works</Link></li>
+            <li><Link className="text-[#d4d4d8] transition hover:text-[#0fbf5f]" to="/order-lookup">Find my ticket</Link></li>
+            <li><Link className="text-[#d4d4d8] transition hover:text-[#0fbf5f]" to="/login">Organiser login</Link></li>
           </ul>
         </nav>
         <nav aria-label="Legal">
           <h3 className="label">Legal</h3>
-          <ul className="space-y-2 text-sm font-semibold">
-            <li><Link className="hover:underline hover:underline-offset-4" to="/terms">Terms</Link></li>
-            <li><Link className="hover:underline hover:underline-offset-4" to="/privacy">Privacy</Link></li>
-            <li><Link className="hover:underline hover:underline-offset-4" to="/contact">Contact</Link></li>
+          <ul className="space-y-2.5 text-sm font-semibold">
+            <li><Link className="text-[#d4d4d8] transition hover:text-[#0fbf5f]" to="/terms">Terms</Link></li>
+            <li><Link className="text-[#d4d4d8] transition hover:text-[#0fbf5f]" to="/privacy">Privacy</Link></li>
+            <li><Link className="text-[#d4d4d8] transition hover:text-[#0fbf5f]" to="/contact">Contact</Link></li>
           </ul>
-          <p className="mono mt-6 text-xs text-[#c9c9c9]">© {new Date().getFullYear()} {state.settings.platformName} · thetakeover.fun</p>
+          <p className="mt-6 text-xs text-[#8b8b93]">© {new Date().getFullYear()} {state.settings.platformName} · thetakeover.fun</p>
         </nav>
+        <div>
+          <h3 className="label">Never miss a night</h3>
+          <p className="text-sm leading-relaxed text-[#a1a1aa]">Get new events from organisers on the platform.</p>
+          <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (email.trim()) { toast('You are on the list.'); setEmail('') } }}>
+            <label className="sr-only" htmlFor="newsletter-email">Email address</label>
+            <input id="newsletter-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com" className="input min-w-0 flex-1" />
+            <button className="btn btn-primary shrink-0 px-4" type="submit">Subscribe</button>
+          </form>
+        </div>
       </div>
     </footer>
   )
@@ -104,11 +174,11 @@ export function Footer() {
 export function Layout({ children }: { children: ReactNode }) {
   const { state } = useStore()
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex min-h-screen flex-col bg-[#050505]">
       <a href="#main" className="skip-link">Skip to content</a>
       <Header />
       {state.settings.maintenance && (
-        <div className="bg-black px-4 py-2.5 text-center text-sm font-semibold text-white" role="status">
+        <div className="bg-[#0fbf5f] px-4 py-2.5 text-center text-sm font-bold text-[#04150a]" role="status">
           Scheduled maintenance is on — ticket sales may be paused briefly.
         </div>
       )}
@@ -118,53 +188,52 @@ export function Layout({ children }: { children: ReactNode }) {
   )
 }
 
-export function EventCover({ ev, className = 'h-52' }: { ev: EventItem; className?: string }) {
+export function EventCover({ ev, className = 'aspect-[4/3]' }: { ev: EventItem; className?: string }) {
   if (ev.flyerUrl) {
     return (
-      <div className={`${className} relative w-full overflow-hidden bg-black`}>
-        <img src={ev.flyerUrl} alt={`${ev.title} flyer`} className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]" loading="lazy" />
+      <div className={`${className} relative w-full overflow-hidden bg-[#141414]`}>
+        <img src={ev.flyerUrl} alt={`${ev.title} flyer`} className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.04]" loading="lazy" />
       </div>
     )
   }
   return (
-    <div className={`${className} relative flex w-full flex-col justify-between overflow-hidden p-5 text-white`} style={{ background: ev.gradient || 'linear-gradient(135deg,#4f46e5,#9333ea 45%,#db2777 75%,#f97316)' }} aria-hidden>
+    <div className={`${className} relative flex w-full flex-col justify-between overflow-hidden p-5 text-white`}
+      style={{ background: ev.gradient || 'linear-gradient(135deg,#06281a,#0fbf5f)' }} aria-hidden>
       <div className="flex items-start justify-between">
-        <span className="mono text-[11px] font-bold uppercase tracking-[.18em] text-white">
+        <span className="rounded-full bg-black/45 px-3 py-1 text-[11px] font-bold uppercase tracking-[.14em] text-white">
           {new Date(ev.startsAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}
         </span>
         <Ticket size={22} className="text-white" />
       </div>
-      <span className="display text-3xl leading-[.92] text-white">{ev.title}</span>
+      <span className="text-3xl font-extrabold leading-[1.02] tracking-tight text-white">{ev.title}</span>
     </div>
   )
 }
 
-export function EventCard({ ev }: { ev: EventItem }) {
+export function EventCard({ ev, wide = false }: { ev: EventItem; wide?: boolean }) {
   const { state } = useStore()
   const admin = state.admins.find((a) => a.id === ev.adminId)
   const cats = state.categories.filter((c) => c.eventId === ev.id)
   const from = cats.length ? Math.min(...cats.map((c) => c.price)) : null
-  const d = new Date(ev.startsAt)
   return (
-    <article className="group">
-      <Link to={`/event/${ev.slug}`} className="block" aria-label={ev.title}>
-        <div className="overflow-hidden rounded-lg">
-          <EventCover ev={ev} />
-        </div>
-        <div className="flex gap-4 pt-4">
-          <div className="shrink-0 text-center">
-            <span className="display block text-3xl leading-none">{d.getDate()}</span>
-            <span className="mono block text-[11px] font-bold uppercase tracking-widest text-[#454545]">
-              {d.toLocaleDateString('en-GB', { month: 'short' })}
-            </span>
-          </div>
-          <div className="min-w-0 flex-1 border-l border-[#e3e3e3] pl-4">
-            <h3 className="text-[17px] font-bold leading-snug tracking-tight group-hover:underline group-hover:underline-offset-4">{ev.title}</h3>
-            <p className="mt-1 flex items-center gap-1.5 text-sm text-[#454545]">
-              <MapPin size={14} aria-hidden /> {ev.venue}, {ev.city}
-            </p>
-            <p className="mt-0.5 text-sm text-[#454545]">{fmtTime(ev.startsAt)} · {admin?.displayName ?? 'Organiser'}</p>
-            {from !== null && <p className="mono gradient-ink mt-2 text-sm font-bold">FROM {ngn(from)}</p>}
+    <article className={`group ${wide ? 'w-[86vw] max-w-[560px] shrink-0 sm:w-[520px]' : ''}`}>
+      <Link to={`/event/${ev.slug}`} className="card card-hover block overflow-hidden" aria-label={ev.title}>
+        <EventCover ev={ev} className={wide ? 'aspect-[16/9]' : 'aspect-[4/3]'} />
+        <div className="p-5">
+          <h3 className="text-lg font-bold leading-snug tracking-tight text-white transition group-hover:text-[#0fbf5f]">{ev.title}</h3>
+          <p className="mt-2.5 flex items-center gap-2 text-sm text-[#a1a1aa]">
+            <CalendarDays size={15} className="shrink-0 text-[#0fbf5f]" aria-hidden />
+            {fmtDate(ev.startsAt)} · {fmtTime(ev.startsAt)}
+          </p>
+          <p className="mt-1.5 flex items-center gap-2 text-sm text-[#a1a1aa]">
+            <MapPin size={15} className="shrink-0 text-[#0fbf5f]" aria-hidden />
+            <span className="truncate">{ev.venue}, {ev.city}</span>
+          </p>
+          <div className="mt-3.5 flex items-center justify-between gap-2">
+            {from !== null
+              ? <p className="text-[15px] font-semibold text-white">From {ngn(from)}</p>
+              : <p className="text-[15px] font-semibold text-[#a1a1aa]">Tickets soon</p>}
+            <p className="truncate text-xs font-medium text-[#8b8b93]">{admin?.displayName ?? 'Organiser'}</p>
           </div>
         </div>
       </Link>
@@ -183,7 +252,7 @@ export function QrImage({ value, size = 180, label }: { value: string; size?: nu
     return () => { alive = false }
   }, [value, size])
   if (!src) return <div className="skeleton" style={{ width: size, height: size }} aria-label="Loading QR code" />
-  return <img src={src} width={size} height={size} alt={label ?? `QR code for ticket ${value}`} className="border border-black" />
+  return <img src={src} width={size} height={size} alt={label ?? `QR code for ticket ${value}`} className="rounded-xl bg-white p-1" />
 }
 
 export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
@@ -193,10 +262,10 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
   return (
-    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={title}>
-      <div className={`modal-panel card max-h-[92vh] w-full overflow-y-auto rounded-b-none p-6 sm:rounded-b-[1.4rem] ${wide ? 'max-w-2xl' : 'max-w-lg'}`}>
+    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/70 p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={title}>
+      <div className={`modal-panel card max-h-[92vh] w-full overflow-y-auto rounded-b-none bg-[#141414] p-6 sm:rounded-b-2xl ${wide ? 'max-w-2xl' : 'max-w-lg'}`}>
         <div className="mb-4 flex items-center justify-between gap-3">
-          <h2 className="text-lg font-extrabold">{title}</h2>
+          <h2 className="text-lg font-extrabold text-white">{title}</h2>
           <button className="icon-btn" onClick={onClose} aria-label="Close dialog"><X size={18} aria-hidden /></button>
         </div>
         {children}
@@ -210,7 +279,7 @@ export function Field({ label, children, hint }: { label: string; children: Reac
     <div>
       <span className="label">{label}</span>
       {children}
-      {hint && <p className="mt-1 text-xs text-[#454545]">{hint}</p>}
+      {hint && <p className="mt-1 text-xs text-[#8b8b93]">{hint}</p>}
     </div>
   )
 }
@@ -220,10 +289,10 @@ export function Stat({ label, value, sub, icon }: { label: string; value: string
     <div className="card p-5">
       <div className="flex items-center justify-between gap-2">
         <span className="label !mb-0">{label}</span>
-        {icon && <span className="flex h-9 w-9 items-center justify-center border border-black bg-black text-white">{icon}</span>}
+        {icon && <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[rgba(15,191,95,.14)] text-[#0fbf5f]">{icon}</span>}
       </div>
-      <p className="display mt-3 text-4xl">{value}</p>
-      {sub && <p className="mt-1 text-sm text-[#454545]">{sub}</p>}
+      <p className="mt-3 text-4xl font-extrabold tracking-tight text-white">{value}</p>
+      {sub && <p className="mt-1 text-sm text-[#a1a1aa]">{sub}</p>}
     </div>
   )
 }
@@ -231,11 +300,11 @@ export function Stat({ label, value, sub, icon }: { label: string; value: string
 export function Empty({ title, body, action }: { title: string; body: string; action?: ReactNode }) {
   return (
     <div className="card flex flex-col items-center px-6 py-12 text-center">
-      <span className="flex h-14 w-14 items-center justify-center border-2 border-black bg-white text-black">
+      <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[rgba(15,191,95,.14)] text-[#0fbf5f]">
         <Search size={24} aria-hidden />
       </span>
-      <h3 className="display mt-5 text-2xl">{title}</h3>
-      <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-[#454545]">{body}</p>
+      <h3 className="mt-5 text-2xl font-extrabold tracking-tight text-white">{title}</h3>
+      <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-[#a1a1aa]">{body}</p>
       {action && <div className="mt-5">{action}</div>}
     </div>
   )
@@ -246,11 +315,11 @@ export function Skeletons({ count = 6 }: { count?: number }) {
     <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3" aria-label="Loading">
       {Array.from({ length: count }).map((_, i) => (
         <div key={i} className="card overflow-hidden p-0">
-          <div className="skeleton !rounded-none h-44" />
+          <div className="skeleton !rounded-none aspect-[4/3]" />
           <div className="space-y-3 p-5">
-            <div className="skeleton h-4 w-1/2" />
-            <div className="skeleton h-6 w-4/5" />
+            <div className="skeleton h-5 w-4/5" />
             <div className="skeleton h-4 w-2/3" />
+            <div className="skeleton h-4 w-1/2" />
           </div>
         </div>
       ))}
@@ -273,7 +342,7 @@ export function DashboardShell({
     <div className="py-8">
       <div className="rise">
         <p className="eyebrow">{subtitle}</p>
-        <h1 className="display mt-2 text-5xl sm:text-6xl">{title}</h1>
+        <h1 className="mt-2 text-4xl font-extrabold tracking-tight text-white sm:text-5xl">{title}</h1>
       </div>
       <nav className="pill-bar mt-6" aria-label="Dashboard">
         {nav.map((n) => (

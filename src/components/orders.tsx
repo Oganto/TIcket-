@@ -61,12 +61,12 @@ export function OrdersTable({ orders, showAdmin = false }: { orders: Order[]; sh
                 <tr key={o.id}>
                   <td>
                     <span className="font-mono font-bold">{o.reference}</span>
-                    <span className="block text-xs text-[#454545]">{fmtDateTime(o.createdAt)}</span>
+                    <span className="block text-xs text-[#a1a1aa]">{fmtDateTime(o.createdAt)}</span>
                   </td>
                   <td>
                     <span className="font-semibold">{o.customerName}</span>
-                    <span className="block text-xs text-[#454545]">{o.customerEmail}</span>
-                    <span className="block text-xs text-[#454545]">{o.customerPhone}</span>
+                    <span className="block text-xs text-[#a1a1aa]">{o.customerEmail}</span>
+                    <span className="block text-xs text-[#a1a1aa]">{o.customerPhone}</span>
                   </td>
                   <td>{ev?.title ?? '—'}</td>
                   {showAdmin && <td>{admin?.displayName ?? '—'}</td>}
@@ -75,7 +75,7 @@ export function OrdersTable({ orders, showAdmin = false }: { orders: Order[]; sh
                   <td>
                     <StatusPill status={o.status} />
                     {o.status === 'rejected' && o.rejectReason && (
-                      <span className="mt-1 block max-w-[180px] text-xs text-[#0a0a0a]">{o.rejectReason}</span>
+                      <span className="mt-1 block max-w-[180px] text-xs text-white">{o.rejectReason}</span>
                     )}
                   </td>
                   <td>
@@ -84,7 +84,7 @@ export function OrdersTable({ orders, showAdmin = false }: { orders: Order[]; sh
                         <Eye size={15} aria-hidden /> View
                       </button>
                     ) : (
-                      <span className="flex items-center gap-1 text-xs font-semibold text-[#454545]"><ImageOff size={14} aria-hidden /> None</span>
+                      <span className="flex items-center gap-1 text-xs font-semibold text-[#a1a1aa]"><ImageOff size={14} aria-hidden /> None</span>
                     )}
                   </td>
                   <td>
@@ -112,10 +112,10 @@ export function OrdersTable({ orders, showAdmin = false }: { orders: Order[]; sh
 
       {proof && (
         <Modal title={`Payment proof · ${proof.reference}`} onClose={() => setProof(null)} wide>
-          <p className="mb-3 text-sm text-[#454545]">
+          <p className="mb-3 text-sm text-[#a1a1aa]">
             {proof.customerName} · {ngn(proof.total)} · {fmtDateTime(proof.createdAt)}. Check the amount, account name and date match before approving.
           </p>
-          <img src={proof.proofUrl} alt={`Payment proof for order ${proof.reference}`} className="max-h-[65vh] w-full rounded-2xl border border-[#e3e3e3] object-contain" />
+          <img src={proof.proofUrl} alt={`Payment proof for order ${proof.reference}`} className="max-h-[65vh] w-full rounded-2xl border border-white/10 object-contain" />
           {proof.status === 'pending' && (
             <div className="mt-4 flex gap-3">
               <button className="btn btn-primary flex-1" onClick={() => { const o = proof; setProof(null); void approve(o) }}>
@@ -131,7 +131,7 @@ export function OrdersTable({ orders, showAdmin = false }: { orders: Order[]; sh
 
       {rejecting && (
         <Modal title={`Reject order ${rejecting.reference}?`} onClose={() => setRejecting(null)}>
-          <p className="text-sm leading-relaxed text-[#454545]">
+          <p className="text-sm leading-relaxed text-[#a1a1aa]">
             The customer will see this reason on their order lookup page. Any QR tickets already issued for this order will be voided.
           </p>
           <div className="mt-4">
@@ -152,7 +152,7 @@ export function OrdersTable({ orders, showAdmin = false }: { orders: Order[]; sh
 
 export function RevenueBars({ data }: { data: { label: string; value: number }[] }) {
   const max = Math.max(1, ...data.map((d) => d.value))
-  if (data.length === 0) return <p className="text-sm text-[#454545]">No approved sales yet.</p>
+  if (data.length === 0) return <p className="text-sm text-[#a1a1aa]">No approved sales yet.</p>
   return (
     <div className="space-y-3">
       {data.map((d) => (
