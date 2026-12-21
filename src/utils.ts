@@ -59,5 +59,9 @@ export const GRADIENTS = [
   'linear-gradient(135deg,#db2777,#f97316 55%,#facc15)',
 ]
 
+/** Presented-by name for an organiser: brand name if set, else account name. */
+export const presentedBy = (u: { brandName?: string; displayName?: string } | null | undefined) =>
+  (u?.brandName?.trim() || u?.displayName?.trim() || '')
+
 export const initials = (name: string | null | undefined) =>
   (name ?? '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('') || '?'

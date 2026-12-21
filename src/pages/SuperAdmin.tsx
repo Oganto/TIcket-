@@ -5,13 +5,13 @@ import {
   Search, Settings, ShieldCheck, Ticket, Trash2, UserCheck, UserMinus, Users, Wallet,
 } from 'lucide-react'
 import { useStore, type AdminInput } from '../store'
-import { DashboardShell, Empty, Field, Modal, Stat, StatusPill } from '../components/ui'
+import { Avatar, DashboardShell, Empty, Field, LogoUpload, Modal, Stat, StatusPill } from '../components/ui'
 import { OrdersTable, RevenueBars } from '../components/orders'
 import type { AdminUser } from '../types'
 import { MyEvents, MyOrders, MySettings } from './AdminDashboard'
 
 const Scanner = lazy(() => import('./Scanner'))
-import { fmtDate, initials, ngn, slugify } from '../utils'
+import { fmtDate, ngn, presentedBy, slugify } from '../utils'
 
 const nav = [
   { to: '/super-admin', label: 'Overview', icon: <LayoutDashboard size={16} aria-hidden /> },
@@ -86,8 +86,11 @@ function Overview() {
               <tbody>
                 {admins.map((a) => (
                   <tr key={a.id}>
-                    <td><Link className="font-bold text-white hover:underline" to={`/${a.slug}`}>{a.displayName}</Link>
-                      <span className="block text-xs text-[#a1a1aa]">/{a.slug}</span></td>
+                    <td><span className="flex items-center gap-2.5">
+                      <Avatar name={a.displayName} logoUrl={a.logoUrl} size={32} rounded="xl" />
+                      <span><Link className="font-bold text-white hover:underline" to={`/${a.slug}`}>{a.displayName}</Link>
+                      <span className="block text-xs text-[#a1a1aa]">{a.brandName ? `by ${a.brandName} · ` : ''}/{a.slug}</span></span>
+                    </span></td>
                     <td>{state.events.filter((e) => e.adminId === a.id).length}</td>
                     <td>{state.orders.filter((o) => o.adminId === a.id).length}</td>
                     <td className="font-bold">{ngn(approved.filter((o) => o.adminId === a.id).reduce((n, o) => n + o.total, 0))}</td>
@@ -113,7 +116,7 @@ function Admins() {
   const { state, saveAdmin, deleteAdmin, setAdminStatus, searchUserByEmail, promoteToAdmin, demoteAdmin, toast, confirm } = useStore()
   const [editing, setEditing] = useState<AdminUser | null>(null)
   const [form, setForm] = useState<AdminInput>({
-    displayName: '', username: '', email: '', slug: '', bio: '',
+    displayName: '', username: '', email: '', slug: '', bio: '', logoUrl: '', brandName: '',
     bankName: '', bankAccountNumber: '', bankAccountName: '', password: '',
   })
   const [error, setError] = useState('')
@@ -130,6 +133,7 @@ function Admins() {
     setEditing(a)
     setForm({
       displayName: a.displayName, username: a.username, email: a.email, slug: a.slug, bio: a.bio,
+      logoUrl: a.logoUrl, brandName: a.brandName,
       bankName: a.bankName, bankAccountNumber: a.bankAccountNumber, bankAccountName: a.bankAccountName, password: '',
     })
   }
@@ -188,7 +192,7 @@ function Admins() {
         {found && (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#141414] p-4">
             <div className="flex items-center gap-3">
-              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[rgba(15,191,95,.14)] font-extrabold text-white">{initials(found.displayName)}</span>
+              <Avatar name={found.displayName} logoUrl={found.logoUrl} size={44} rounded="xl" />
               <div>
                 <p className="font-extrabold">{found.displayName}</p>
                 <p className="text-sm text-[#a1a1aa]">{found.email} · current role: <strong className="text-white">{found.role === 'super_admin' ? 'Super Admin' : found.role}</strong></p>
@@ -213,9 +217,10 @@ function Admins() {
             <article key={a.id} className="card p-6">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[rgba(15,191,95,.14)] font-extrabold text-lg text-white">{initials(a.displayName)}</span>
+                  <Avatar name={a.displayName} logoUrl={a.logoUrl} size={48} rounded="xl" />
                   <div>
                     <h3 className="font-extrabold">{a.displayName}</h3>
+                    {a.brandName && <p className="text-sm font-bold text-[#0fbf5f]">by {a.brandName}</p>}
                     <p className="text-sm text-[#a1a1aa]">{a.email} · <Link className="font-semibold text-white hover:underline" to={`/${a.slug}`}>/{a.slug}</Link></p>
                   </div>
                 </div>
@@ -262,7 +267,14 @@ function Admins() {
       {editing && (
         <Modal title={`Edit ${editing.displayName}`} onClose={() => setEditing(null)} wide>
           <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <LogoUpload value={form.logoUrl} name={form.displayName || 'Organiser'}
+                onChange={(url) => setForm((f) => ({ ...f, logoUrl: url }))} />
+            </div>
             <Field label="Display name *"><input className="input" required value={form.displayName} onChange={(e) => set('displayName', e.target.value)} placeholder="Display name" /></Field>
+            <Field label="Brand / presented-by name (optional)" hint="Shown as “by …” on their page, events and checkout.">
+              <input className="input" value={form.brandName} onChange={(e) => set('brandName', e.target.value)} placeholder="e.g. Abdomazine TV" />
+            </Field>
             <Field label="Username"><input className="input" required value={form.username} onChange={(e) => set('username', e.target.value.toLowerCase())} placeholder="username" /></Field>
             <Field label="Contact email"><input className="input" type="email" value={form.email} onChange={(e) => set('email', e.target.value)} placeholder="Email address" /></Field>
             <Field label="Public slug" hint={`thetakeover.fun/${slugify(form.slug || form.username) || '…'}`}>
@@ -309,7 +321,7 @@ function AllEvents() {
                   <tr key={e.id}>
                     <td><Link className="font-bold text-white hover:underline" to={`/event/${e.slug}`}>{e.title}</Link>
                       <span className="block text-xs text-[#a1a1aa]">/event/{e.slug}</span></td>
-                    <td>{admin?.displayName ?? '—'}</td>
+                    <td>{admin ? `by ${presentedBy(admin)}` : '—'}</td>
                     <td>{fmtDate(e.startsAt)}</td>
                     <td>{e.city}</td>
                     <td>{state.categories.filter((c) => c.eventId === e.id).length}</td>

@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { Check, Eye, ImageOff, X } from 'lucide-react'
 import { useStore } from '../store'
 import type { Order } from '../types'
-import { fmtDateTime, ngn } from '../utils'
-import { Empty, Field, Modal, StatusPill } from './ui'
+import { fmtDateTime, ngn, presentedBy } from '../utils'
+import { Avatar, Empty, Field, Modal, StatusPill } from './ui'
 
 export function OrdersTable({ orders, showAdmin = false }: { orders: Order[]; showAdmin?: boolean }) {
   const { state, approveOrder, rejectOrder, toast, confirm } = useStore()
@@ -69,7 +69,14 @@ export function OrdersTable({ orders, showAdmin = false }: { orders: Order[]; sh
                     <span className="block text-xs text-[#a1a1aa]">{o.customerPhone}</span>
                   </td>
                   <td>{ev?.title ?? '—'}</td>
-                  {showAdmin && <td>{admin?.displayName ?? '—'}</td>}
+                  {showAdmin && (
+                    <td>{admin ? (
+                      <span className="flex items-center gap-2">
+                        <Avatar name={admin.displayName} logoUrl={admin.logoUrl} size={28} rounded="xl" />
+                        <span>by {presentedBy(admin)}</span>
+                      </span>
+                    ) : '—'}</td>
+                  )}
                   <td>{o.quantity} × {cat?.name ?? 'Ticket'}</td>
                   <td className="font-bold">{ngn(o.total)}</td>
                   <td>
@@ -115,7 +122,10 @@ export function OrdersTable({ orders, showAdmin = false }: { orders: Order[]; sh
           <p className="mb-3 text-sm text-[#a1a1aa]">
             {proof.customerName} · {ngn(proof.total)} · {fmtDateTime(proof.createdAt)}. Check the amount, account name and date match before approving.
           </p>
-          <img src={proof.proofUrl} alt={`Payment proof for order ${proof.reference}`} className="max-h-[65vh] w-full rounded-2xl border border-white/10 object-contain" />
+          <a href={proof.proofUrl} target="_blank" rel="noreferrer" className="block" title="Open receipt full size">
+            <img src={proof.proofUrl} alt={`Payment receipt for order ${proof.reference} — tap to open full size`} className="max-h-[65vh] w-full rounded-2xl border border-white/10 object-contain" />
+          </a>
+          <p className="mt-2 text-center text-xs text-[#a1a1aa]">Tap the receipt to open it full size in a new tab.</p>
           {proof.status === 'pending' && (
             <div className="mt-4 flex gap-3">
               <button className="btn btn-primary flex-1" onClick={() => { const o = proof; setProof(null); void approve(o) }}>

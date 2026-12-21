@@ -1,11 +1,14 @@
 import { Link } from 'react-router-dom'
 import { CalendarDays, Clock, Download, LogOut, MapPin, Ticket, XCircle } from 'lucide-react'
+import { useRef, useState } from 'react'
 import { useStore } from '../store'
-import { Empty, QrImage, StatusPill } from '../components/ui'
-import { fmtDateTime, ngn } from '../utils'
+import { Avatar, Empty, QrImage, StatusPill } from '../components/ui'
+import { fmtDateTime, ngn, presentedBy } from '../utils'
 
 export function MyTicketsPage() {
-  const { state, currentUser, logout, toast } = useStore()
+  const { state, currentUser, logout, toast, uploadImage, updateAvatar } = useStore()
+  const avatarRef = useRef<HTMLInputElement>(null)
+  const [avatarBusy, setAvatarBusy] = useState(false)
   const me = currentUser!
   const orders = state.orders
     .filter((o) => o.customerId === me.id || o.customerEmail.toLowerCase() === me.email.toLowerCase())
@@ -29,8 +32,32 @@ export function MyTicketsPage() {
     <div className="mx-auto max-w-3xl py-10">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="eyebrow">My account · {me.email}</p>
-          <h1 className="mt-2 text-4xl font-extrabold tracking-tight text-white sm:text-5xl">My Tickets</h1>
+          <div className="flex items-center gap-4">
+            <button type="button" className="rounded-full" disabled={avatarBusy}
+              aria-label="Change your profile picture" title="Change profile picture"
+              onClick={() => avatarRef.current?.click()}>
+              <Avatar name={me.displayName} logoUrl={me.logoUrl} size={64} />
+            </button>
+            <input ref={avatarRef} type="file" accept="image/*" className="sr-only" aria-label="Upload profile picture"
+              onChange={async (e) => {
+                const file = e.target.files?.[0]
+                e.target.value = ''
+                if (!file) return
+                setAvatarBusy(true)
+                try {
+                  const url = await uploadImage(file, 'avatars')
+                  const err = await updateAvatar(url)
+                  if (err) toast(err, 'error'); else toast('Profile picture saved.')
+                } catch (err) {
+                  toast(err instanceof Error ? err.message : 'Upload failed.', 'error')
+                } finally { setAvatarBusy(false) }
+              }} />
+            <div>
+              <p className="eyebrow">My account · {me.email}</p>
+              <p className="mt-1 text-xs text-[#a1a1aa]">{avatarBusy ? 'Uploading…' : 'Tap your picture to change it.'}</p>
+            </div>
+          </div>
+          <h1 className="mt-4 text-4xl font-extrabold tracking-tight text-white sm:text-5xl">My Tickets</h1>
           <p className="mt-2 text-[#a1a1aa]">Hi {me.displayName} — your orders and QR tickets live here. Approved tickets are also emailed to you.</p>
         </div>
         <button className="btn btn-ghost btn-sm" onClick={() => void logout()}>
@@ -60,7 +87,7 @@ export function MyTicketsPage() {
                     <p className="label">Order {o.reference}</p>
                     <h2 className="text-xl font-extrabold text-white">{ev?.title ?? 'Event'}</h2>
                     <p className="mt-1 text-sm text-[#a1a1aa]">
-                      {o.quantity} × {cat?.name ?? 'Ticket'} · {ngn(o.total)} · {admin?.displayName ?? 'Organiser'}
+                      {o.quantity} × {cat?.name ?? 'Ticket'} · {ngn(o.total)} · by {presentedBy(admin) || 'Organiser'}
                     </p>
                     {ev && (
                       <p className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-sm text-[#a1a1aa]">
@@ -75,13 +102,13 @@ export function MyTicketsPage() {
                 {o.status === 'pending' && (
                   <div className="mt-5 flex gap-3 rounded-2xl bg-[#1a1a1a] p-4 text-sm leading-relaxed text-[#e4e4e7]">
                     <Clock className="mt-0.5 shrink-0 text-[#0fbf5f]" size={18} aria-hidden />
-                    <p>Payment screenshot received — {admin?.displayName ?? 'the organiser'} is verifying your transfer. Once approved, your QR ticket appears here and is emailed to {me.email}.</p>
+                    <p>Payment screenshot received — by {presentedBy(admin) || 'the organiser'} is verifying your transfer. Once approved, your QR ticket appears here and is emailed to {me.email}.</p>
                   </div>
                 )}
                 {o.status === 'rejected' && (
                   <div className="mt-5 flex gap-3 rounded-2xl bg-[#1a1a1a] p-4 text-sm leading-relaxed text-white">
                     <XCircle className="mt-0.5 shrink-0" size={18} aria-hidden />
-                    <p>This order was rejected{o.rejectReason ? `: ${o.rejectReason}` : '.'} Contact {admin?.displayName ?? 'the organiser'} if you believe this is a mistake.</p>
+                    <p>This order was rejected{o.rejectReason ? `: ${o.rejectReason}` : '.'} Contact by {presentedBy(admin) || 'the organiser'} if you believe this is a mistake.</p>
                   </div>
                 )}
                 {o.status === 'approved' && (

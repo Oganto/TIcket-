@@ -6,9 +6,9 @@ import {
   Upload, User, XCircle,
 } from 'lucide-react'
 import { useStore } from '../store'
-import { Empty, EventCard, EventCover, Field, QrImage, Skeletons, StatusPill } from '../components/ui'
+import { Avatar, Empty, EventCard, EventCover, Field, QrImage, Skeletons, StatusPill } from '../components/ui'
 import type { Order, Ticket as TicketType } from '../types'
-import { fmtDate, fmtDateTime, fmtTime, initials, ngn } from '../utils'
+import { fmtDate, fmtDateTime, fmtTime, ngn, presentedBy } from '../utils'
 
 /* ---------------- Home ---------------- */
 export function HomePage() {
@@ -230,13 +230,11 @@ export function HomePage() {
               return (
                 <Link key={a.id} to={`/${a.slug}`}
                   className={`event-row group flex items-center gap-4 px-5 py-5 ${i > 0 ? 'border-t border-white/8' : ''}`}>
-                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[rgba(15,191,95,.14)] text-base font-extrabold text-[#0fbf5f]">
-                    {initials(a.displayName)}
-                  </span>
+                  <Avatar name={a.displayName} logoUrl={a.logoUrl} size={48} rounded="xl" />
                   <span className="min-w-0 flex-1">
                     <span className="row-title block truncate text-lg font-bold text-white transition">{a.displayName}</span>
                     <span className="mt-0.5 block truncate text-sm text-[#a1a1aa]">
-                      thetakeover.fun/{a.slug} · {count} live event{count === 1 ? '' : 's'}
+                      {a.brandName ? <>by {a.brandName} · </> : null}thetakeover.fun/{a.slug} · {count} live event{count === 1 ? '' : 's'}
                     </span>
                   </span>
                   <ArrowUpRight className="row-arrow shrink-0 text-[#a1a1aa]" size={22} aria-hidden />
@@ -265,10 +263,11 @@ export function AdminPage() {
     <div className="py-10">
       <section className="overflow-hidden rounded-2xl border border-white/10">
         <div className="poster-pattern p-8 text-white sm:p-12">
-          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-[#0fbf5f] text-2xl font-extrabold text-[#04150a]">
-            {initials(admin.displayName)}
-          </span>
+          <Avatar name={admin.displayName} logoUrl={admin.logoUrl} size={80} rounded="xl" />
           <h1 className="mt-4 text-4xl font-extrabold tracking-tight sm:text-5xl">{admin.displayName}</h1>
+          {admin.brandName && (
+            <p className="mt-1.5 text-lg font-bold text-[#0fbf5f]">by {admin.brandName}</p>
+          )}
           {admin.bio && <p className="mt-2 max-w-2xl leading-relaxed text-[#d4d4d8]">{admin.bio}</p>}
           <div className="mt-5 flex flex-wrap items-center gap-2">
             <span className="mono rounded-full border border-white px-3 py-1.5 text-sm font-bold">thetakeover.fun/{admin.slug}</span>
@@ -382,7 +381,7 @@ export function EventPage() {
         </span>
         <h1 className="mt-5 font-extrabold tracking-tight text-white text-4xl">Order received</h1>
         <p className="mt-3 leading-relaxed text-[#a1a1aa]">
-          Your payment screenshot is with <strong>{admin?.displayName}</strong> for verification.
+          Your payment screenshot is with <strong>by {presentedBy(admin) || 'the organiser'}</strong> for verification.
           Once approved, your QR ticket{done.quantity > 1 ? 's' : ''} will be emailed to <strong>{done.customerEmail}</strong> and saved under My Tickets.
         </p>
         <div className="card mt-7 p-6 text-left">
@@ -432,8 +431,10 @@ export function EventPage() {
           <p className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-medium text-[#d4d4d8]">
             <span className="flex items-center gap-1.5"><MapPin size={15} className="text-[#0fbf5f]" aria-hidden /> {ev.venue}, {ev.city}</span>
             {admin && (
-              <Link to={`/${admin.slug}`} className="flex items-center gap-1.5 transition hover:text-[#0fbf5f]">
-                <BadgeCheck size={15} className="text-[#0fbf5f]" aria-hidden /> {admin.displayName}
+              <Link to={`/${admin.slug}`} className="flex items-center gap-2 transition hover:text-[#0fbf5f]">
+                <Avatar name={admin.displayName} logoUrl={admin.logoUrl} size={24} />
+                <span>by {presentedBy(admin)}</span>
+                <BadgeCheck size={15} className="text-[#0fbf5f]" aria-hidden />
               </Link>
             )}
           </p>
@@ -528,9 +529,15 @@ export function EventPage() {
                 </div>
 
                 <div className="mt-6 rounded-2xl border border-white/15 bg-[#141414] p-4">
-                  <h3 className="flex items-center gap-2 font-extrabold"><Landmark size={18} className="text-white" aria-hidden /> Pay by bank transfer</h3>
+                  <h3 className="flex items-center gap-2 font-extrabold">
+                    {admin
+                      ? <Avatar name={admin.displayName} logoUrl={admin.logoUrl} size={28} rounded="xl" />
+                      : <Landmark size={18} className="text-white" aria-hidden />}
+                    Pay by bank transfer
+                  </h3>
                   <p className="mt-1.5 text-sm leading-relaxed text-[#a1a1aa]">
-                    Transfer <strong className="text-white">{ngn(total)}</strong> to {admin?.displayName}’s account below, then upload your proof.
+                    Transfer <strong className="text-white">{ngn(total)}</strong> to{' '}
+                    <strong className="text-white">by {presentedBy(admin) || 'the organiser'}</strong>’s account below, then upload your proof.
                   </p>
                   {admin?.bankAccountNumber ? (
                     <dl className="mt-3 space-y-1.5 text-sm">

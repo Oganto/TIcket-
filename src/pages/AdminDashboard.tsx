@@ -5,10 +5,10 @@ import {
   Settings, Ticket, Trash2, Upload, Users, Wallet,
 } from 'lucide-react'
 import { useStore, type CategoryInput, type EventInput } from '../store'
-import { DashboardShell, Empty, EventCover, Field, Modal, QrImage, Stat, StatusPill } from '../components/ui'
+import { Avatar, DashboardShell, Empty, EventCover, Field, LogoUpload, Modal, QrImage, Stat, StatusPill } from '../components/ui'
 import { OrdersTable, RevenueBars } from '../components/orders'
 import type { EventItem, TicketCategory } from '../types'
-import { GRADIENTS, fmtDate, fmtDateTime, ngn, slugify, toLocalInput } from '../utils'
+import { GRADIENTS, fmtDate, fmtDateTime, ngn, presentedBy, slugify, toLocalInput } from '../utils'
 
 const Scanner = lazy(() => import('./Scanner'))
 
@@ -62,10 +62,13 @@ function Overview({ adminId }: { adminId: string }) {
   return (
     <div className="space-y-6">
       <div className="card flex flex-wrap items-center justify-between gap-3 p-5">
-        <div>
-          <p className="label !mb-1">Your public page</p>
+        <div className="flex items-center gap-4">
+          <Avatar name={me.displayName} logoUrl={me.logoUrl} size={56} rounded="xl" />
+          <div>
+          <p className="label !mb-1">Your public page{me.brandName ? ` · by ${me.brandName}` : ''}</p>
           <p className="font-extrabold">thetakeover.fun/{me.slug}</p>
           <p className="text-sm text-[#a1a1aa]">Share this link — customers see only your events and pay your bank account.</p>
+          </div>
         </div>
         <div className="flex gap-2">
           <button className="btn btn-ghost btn-sm" onClick={async () => { await navigator.clipboard.writeText(link).catch(() => {}); toast('Your organiser link was copied.') }}>
@@ -539,6 +542,7 @@ export function MySettings({ adminId }: { adminId: string }) {
   const me = state.admins.find((a) => a.id === adminId)!
   const [form, setForm] = useState({
     displayName: me.displayName, slug: me.slug, email: me.email, bio: me.bio,
+    logoUrl: me.logoUrl, brandName: me.brandName,
     bankName: me.bankName, bankAccountNumber: me.bankAccountNumber, bankAccountName: me.bankAccountName,
   })
   const [error, setError] = useState('')
@@ -554,13 +558,19 @@ export function MySettings({ adminId }: { adminId: string }) {
   }
   return (
     <form onSubmit={submit} className="card max-w-2xl space-y-4 p-6">
-      <h2 className="text-lg font-extrabold">Profile & bank details</h2>
+      <h2 className="text-lg font-extrabold">Profile, logo & bank details</h2>
       <p className="text-sm leading-relaxed text-[#a1a1aa]">
-        Customers transfer ticket money directly to this account. Double-check the account number —
-        a wrong digit sends your sales to a stranger.
+        Your logo and brand name are how people recognise you — they show on your public page,
+        event cards, event pages and checkout as “by {presentedBy({ brandName: form.brandName, displayName: form.displayName }) || 'your name'}”.
+        Customers transfer ticket money directly to this bank account, so double-check the account number.
       </p>
+      <LogoUpload value={form.logoUrl} name={form.displayName || me.displayName}
+        onChange={(url) => setForm((f) => ({ ...f, logoUrl: url }))} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Display name *"><input className="input" required value={form.displayName} onChange={(e) => set('displayName', e.target.value)} /></Field>
+        <Field label="Brand / presented-by name (optional)" hint={`Shown as “by ${form.brandName.trim() || form.displayName || '…'}” on your page, events and checkout.`}>
+          <input className="input" value={form.brandName} onChange={(e) => set('brandName', e.target.value)} placeholder="e.g. Abdomazine TV" />
+        </Field>
         <Field label="Public slug" hint={`thetakeover.fun/${slugify(form.slug) || '…'}`}>
           <input className="input" value={form.slug} onChange={(e) => set('slug', e.target.value)} />
         </Field>

@@ -11,6 +11,7 @@ const LS_KEY = 'thetakeover-platform-v2'
 
 export interface AdminInput {
   displayName: string; username: string; email: string; slug: string; bio: string
+  logoUrl: string; brandName: string
   bankName: string; bankAccountNumber: string; bankAccountName: string; password?: string
 }
 export type EventInput = Omit<EventItem, 'id' | 'adminId' | 'createdAt'>
@@ -48,7 +49,8 @@ interface StoreApi {
   lookupOrder: (reference: string, email: string) => Promise<{ order: Order; tickets: Ticket[] } | null>
   checkIn: (code: string, opts: { adminId: string; eventId?: string }) => Promise<CheckInResult>
   saveSettings: (patch: Partial<PlatformSettings>) => Promise<void>
-  uploadImage: (file: File, bucket: 'flyers' | 'payment-proofs') => Promise<string>
+  uploadImage: (file: File, bucket: 'flyers' | 'payment-proofs' | 'avatars') => Promise<string>
+  updateAvatar: (logoUrl: string) => Promise<string | null>
   resetDemo: () => void
   refresh: () => Promise<void>
 }
@@ -76,6 +78,45 @@ const emptyState = (): PlatformState => ({
   settings: seedState().settings, sessionUserId: null,
 })
 
+/* ---------- Friendly errors (never show raw schema/PostgREST text) ---------- */
+export function friendlyError(raw: string | null | undefined, fallback = 'Something went wrong. Please try again.'): string {
+  const msg = (raw ?? '').trim()
+  if (!msg) return fallback
+  if (/schema cache|could not find the .* column|column .* does not exist|relation .* does not exist|42703|42P01|PGRST204|PGRST205/i.test(msg)) {
+    console.error('Database schema mismatch:', msg)
+    return 'The database needs its one-time update before this can save. '
+      + 'Run supabase/align-live-schema.sql in the Supabase SQL Editor, then try again — nothing you typed is lost.'
+  }
+  if (/row-level security|violates row-level|permission denied|42501/i.test(msg)) {
+    console.error('RLS/permission error:', msg)
+    return 'You do not have permission to do that with this account. '
+      + 'If this is your own event/order, log out and back in; the Super Admin can also check your role.'
+  }
+  if (/duplicate key|unique constraint|23505/i.test(msg)) {
+    return 'That name/link is already taken. Change it slightly and try again.'
+  }
+  if (/foreign key|23503/i.test(msg)) {
+    console.error('FK error:', msg)
+    return 'This is linked to another record that no longer exists. Refresh the page and try again.'
+  }
+  if (/check constraint|23514/i.test(msg)) {
+    console.error('Check constraint error:', msg)
+    return 'One of the values is not allowed. Check the fields and try again.'
+  }
+  if (/failed to fetch|network|load failed/i.test(msg)) {
+    return 'Network problem — check your connection and try again.'
+  }
+  if (/jwt|session|not authenticated|invalid claim/i.test(msg)) {
+    return 'Your session has expired. Log in again and retry.'
+  }
+  // Short, human messages from our own validation pass through unchanged.
+  if (msg.length <= 160 && !/postgres|supabase|pgrst|sql/i.test(msg)) return msg
+  console.error('Unhandled error:', msg)
+  return fallback
+}
+const errText = (e: unknown, fallback?: string) =>
+  friendlyError(e instanceof Error ? e.message : typeof e === 'string' ? e : null, fallback)
+
 /* ---------- Supabase row mappers ---------- */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = any
@@ -93,6 +134,8 @@ const mapAdmin = (p: Row, a: Row | undefined): AdminUser => {
     slug: str(a?.slug) || (role === 'customer' ? '' : username), role,
     status: p?.status === 'suspended' || p?.is_active === false ? 'suspended' : 'active',
     bio: str(a?.bio),
+    logoUrl: str(a?.logo_url) || str(a?.avatar_url) || str(p?.avatar_url) || str(p?.logo_url),
+    brandName: str(a?.brand_name) || str(p?.brand_name),
     bankName: str(a?.bank_name), bankAccountNumber: str(a?.bank_account_number),
     bankAccountName: str(a?.bank_account_name), createdAt: str(p?.created_at),
   }
@@ -311,14 +354,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         await refresh()
         return { error: null, ready: true }
       } catch (e) {
-        return { error: e instanceof Error ? e.message : 'Could not create your account.', ready: false }
+        return { error: errText(e, 'Could not create your account.'), ready: false }
       }
     }
     if (stateRef.current.admins.some((a) => a.email.toLowerCase() === cleanEmail))
       return { error: 'That email already has an account. Try logging in instead.', ready: false }
     const customer: AdminUser = {
       id: uid(), username: cleanEmail.split('@')[0], email: cleanEmail, displayName: name.trim(), slug: '',
-      role: 'customer', status: 'active', bio: '', bankName: '', bankAccountNumber: '',
+      role: 'customer', status: 'active', bio: '', logoUrl: '', brandName: '', bankName: '', bankAccountNumber: '',
       bankAccountName: '', password, createdAt: new Date().toISOString(),
     }
     patch((st) => ({ ...st, admins: [...st.admins, customer], sessionUserId: customer.id }))
@@ -338,16 +381,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const userId = id
         const row = {
           id: userId, slug, display_name: input.displayName.trim(), email: input.email.trim(), bio: input.bio.trim(),
+          logo_url: input.logoUrl ?? '', brand_name: (input.brandName ?? '').trim(),
           bank_name: input.bankName.trim(), bank_account_number: input.bankAccountNumber.replace(/\s/g, ''),
           bank_account_name: input.bankAccountName.trim(),
         }
         const { error: aErr } = await supabase.from('admins').upsert(row)
-        if (aErr) return aErr.message
-        await supabase.from('profiles').update({ username }).eq('id', id)
+        if (aErr) return friendlyError(aErr.message, 'Could not save admin.')
+        await supabase.from('profiles')
+          .update({ username, avatar_url: row.logo_url, brand_name: row.brand_name }).eq('id', id)
         await refresh()
         return null
       } catch (e) {
-        return e instanceof Error ? e.message : 'Could not save admin.'
+        return errText(e, 'Could not save admin.')
       }
     }
     if (id) {
@@ -361,7 +406,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (!input.password || input.password.length < 6) return 'Set a password of at least 6 characters for the new admin.'
       const admin: AdminUser = {
         id: uid(), username, email: input.email.trim(), displayName: input.displayName.trim(), slug,
-        role: 'admin', status: 'active', bio: input.bio.trim(), bankName: input.bankName.trim(),
+        role: 'admin', status: 'active', bio: input.bio.trim(), logoUrl: input.logoUrl ?? '', brandName: (input.brandName ?? '').trim(), bankName: input.bankName.trim(),
         bankAccountNumber: input.bankAccountNumber.replace(/\s/g, ''), bankAccountName: input.bankAccountName.trim(),
         password: input.password, createdAt: new Date().toISOString(),
       }
@@ -404,12 +449,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       : uniqueSlug(found.displayName || email.split('@')[0], found.id)
     if (supabase) {
       const { error } = await supabase.from('profiles').update({ role: 'admin', status: 'active' }).eq('id', found.id)
-      if (error) return { error: `Could not promote: ${error.message}. Run supabase/super-admin-events-promote.sql in Supabase, then try again.`, user: null }
+      if (error) return { error: friendlyError(error.message, 'Could not promote this user. Try again.'), user: null }
       const { error: aErr } = await supabase.from('admins').upsert({
         id: found.id, slug, display_name: found.displayName, email: found.email, bio: found.bio,
+        logo_url: found.logoUrl, brand_name: found.brandName,
         bank_name: found.bankName, bank_account_number: found.bankAccountNumber, bank_account_name: found.bankAccountName,
       })
-      if (aErr) return { error: `Role updated but organiser page failed: ${aErr.message}. Run supabase/super-admin-events-promote.sql, then promote again.`, user: null }
+      if (aErr) return { error: friendlyError(aErr.message, 'Role updated but the organiser page could not be created. Press Promote again.'), user: null }
       await refresh()
       return { error: null, user: { ...found, role: 'admin', slug } }
     }
@@ -426,7 +472,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (target.role === 'super_admin') return 'The Super Admin cannot be demoted here.'
     if (supabase) {
       const { error } = await supabase.from('profiles').update({ role: 'customer' }).eq('id', id)
-      if (error) return `Could not demote: ${error.message}. Run supabase/super-admin-events-promote.sql in Supabase, then try again.`
+      if (error) return friendlyError(error.message, 'Could not demote this admin. Try again.')
       await supabase.from('admins').delete().eq('id', id)
       await refresh()
       return null
@@ -450,6 +496,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const slug = me.slug && !RESERVED_SLUGS.has(me.slug) ? me.slug : uniqueSlug(me.displayName || me.username, me.id)
     const { error } = await supabase.from('admins').upsert({
       id: me.id, slug, display_name: me.displayName, email: me.email, bio: me.bio,
+      logo_url: me.logoUrl, brand_name: me.brandName,
       bank_name: me.bankName, bank_account_number: me.bankAccountNumber, bank_account_name: me.bankAccountName,
     }, { ignoreDuplicates: true })
     if (!error) await refresh()
@@ -475,7 +522,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const setAdminStatus = async (id: string, status: AdminStatus) => {
     if (supabase) {
       const { error } = await supabase.from('profiles').update({ status }).eq('id', id)
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(friendlyError(error.message))
       await refresh()
       return
     }
@@ -492,10 +539,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (supabase) {
       const { error } = await supabase.from('admins').upsert({
         id, slug, display_name: merged.displayName, email: merged.email, bio: merged.bio,
+        logo_url: merged.logoUrl ?? '', brand_name: (merged.brandName ?? '').trim(),
         bank_name: merged.bankName, bank_account_number: merged.bankAccountNumber.replace(/\s/g, ''),
         bank_account_name: merged.bankAccountName,
       })
-      if (error) return error.message
+      if (error) return friendlyError(error.message, 'Could not save your profile. Try again.')
+      // Keep the profile copy in sync (header avatar + presented-by name).
+      await supabase.from('profiles')
+        .update({ avatar_url: merged.logoUrl ?? '', brand_name: (merged.brandName ?? '').trim(), display_name: merged.displayName })
+        .eq('id', id)
       await refresh()
       return null
     }
@@ -520,7 +572,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const { error } = id
         ? await supabase.from('events').update(row).eq('id', id)
         : await supabase.from('events').insert(row)
-      if (error) return error.message
+      if (error) return friendlyError(error.message, 'Could not save this event. Try again.')
       await refresh()
       return null
     }
@@ -536,7 +588,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const deleteEvent = async (id: string) => {
     if (supabase) {
       const { error } = await supabase.from('events').delete().eq('id', id)
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(friendlyError(error.message))
       await refresh()
       return
     }
@@ -567,7 +619,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const { error } = id
         ? await supabase.from('ticket_categories').update(row).eq('id', id)
         : await supabase.from('ticket_categories').insert(row)
-      if (error) return error.message
+      if (error) return friendlyError(error.message, 'Could not save this ticket category. Try again.')
       await refresh()
       return null
     }
@@ -583,7 +635,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const deleteCategory = async (id: string) => {
     if (supabase) {
       const { error } = await supabase.from('ticket_categories').delete().eq('id', id)
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(friendlyError(error.message))
       await refresh()
       return
     }
@@ -638,12 +690,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const retry = await supabase.from('orders').insert(legacy)
         error = retry.error
       }
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(friendlyError(error.message, 'Could not submit your order. Try again.'))
       const saved = order
-      await supabase.from('payments').insert({
+      const { error: payErr } = await supabase.from('payments').insert({
         order_id: saved.id, admin_id: saved.adminId, amount: saved.total,
         method: 'bank_transfer', proof_url: saved.proofUrl, status: 'pending',
       })
+      if (payErr) console.warn('Payment record insert failed (order saved):', payErr.message)
       patch((st) => ({ ...st, orders: [saved, ...st.orders] }))
       return saved
     }
@@ -663,13 +716,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }))
     if (supabase) {
       const { error } = await supabase.from('orders').update({ status: 'approved', reject_reason: '' }).eq('id', id)
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(friendlyError(error.message, 'Could not approve this order. Try again.'))
       if (fresh.length) {
         const { error: tErr } = await supabase.from('tickets').insert(fresh.map((t) => ({
-          code: t.code, order_id: t.orderId, admin_id: t.adminId, event_id: t.eventId,
+          id: t.id, code: t.code, order_id: t.orderId, admin_id: t.adminId, event_id: t.eventId,
           category_id: t.categoryId, status: 'valid',
         })))
-        if (tErr) throw new Error(tErr.message)
+        if (tErr) throw new Error(friendlyError(tErr.message, 'Order approved but QR tickets could not be issued. Approve again to retry.'))
       }
       await supabase.from('payments').update({ status: 'approved' }).eq('order_id', id)
       await refresh()
@@ -697,7 +750,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (supabase) {
       const { error } = await supabase.from('orders')
         .update({ status: 'rejected', reject_reason: reason }).eq('id', id)
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(friendlyError(error.message, 'Could not reject this order. Try again.'))
       await supabase.from('payments').update({ status: 'rejected' }).eq('order_id', id)
       await supabase.from('tickets').update({ status: 'void' }).eq('order_id', id).eq('status', 'valid')
       await refresh()
@@ -768,7 +821,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (supabase) {
       const { error } = await supabase.from('tickets')
         .update({ status: 'used', checked_in_at: usedAt }).eq('id', ticket.id).eq('status', 'valid')
-      if (error) return { kind: 'invalid', message: error.message }
+      if (error) return { kind: 'invalid', message: friendlyError(error.message, 'Check-in failed. Try again.') }
       await supabase.from('checkins').insert({
         ticket_id: ticket.id, admin_id: ticket.adminId, event_id: ticket.eventId, scanned_by: opts.adminId,
       })
@@ -789,7 +842,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         id: 1, platform_name: next.platformName, maintenance: next.maintenance,
         commission_percent: next.commissionPercent, admin_registration_note: next.adminRegistrationNote,
       })
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(friendlyError(error.message))
     }
     patch((s) => ({ ...s, settings: next }))
   }
@@ -798,7 +851,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (file.size > 5 * 1024 * 1024) throw new Error('Image must be 5MB or smaller.')
     if (!file.type.startsWith('image/')) throw new Error('Please choose an image file.')
     if (supabase) {
-      const path = `${Date.now()}-${slugify(file.name.replace(/\.[^.]+$/, '')) || 'image'}-${uid().slice(0, 8)}.${file.name.split('.').pop() ?? 'jpg'}`
+      const owner = stateRef.current.sessionUserId
+      const path = `${bucket === 'avatars' && owner ? `${owner}/` : ''}${Date.now()}-${slugify(file.name.replace(/\.[^.]+$/, '')) || 'image'}-${uid().slice(0, 8)}.${file.name.split('.').pop() ?? 'jpg'}`
       const { error } = await supabase.storage.from(bucket).upload(path, file, { upsert: false })
       if (!error) {
         const { data } = supabase.storage.from(bucket).getPublicUrl(path)
@@ -811,6 +865,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return fileToDataUrl(file)
   }
 
+  // Profile picture / organiser logo for the signed-in account. Organisers
+  // save through My page & bank (updateProfile); this covers customers and
+  // keeps profiles.avatar_url in sync for admins too.
+  const updateAvatar: StoreApi['updateAvatar'] = async (logoUrl) => {
+    const me = stateRef.current.admins.find((a) => a.id === stateRef.current.sessionUserId)
+    if (!me) return 'Log in first.'
+    if (supabase) {
+      const { error } = await supabase.from('profiles').update({ avatar_url: logoUrl }).eq('id', me.id)
+      if (error) return friendlyError(error.message, 'Could not save your picture. Try again.')
+      if (me.role !== 'customer') {
+        await supabase.from('admins').update({ logo_url: logoUrl }).eq('id', me.id)
+      }
+      await refresh()
+      return null
+    }
+    patch((st) => ({ ...st, admins: st.admins.map((a) => (a.id === me.id ? { ...a, logoUrl } : a)) }))
+    return null
+  }
+
   const resetDemo = () => {
     const fresh = seedState()
     commit(fresh)
@@ -820,7 +893,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     state, loading, demo: !supabaseEnabled, currentUser, toast, confirm, login, registerCustomer, logout,
     saveAdmin, searchUserByEmail, promoteToAdmin, demoteAdmin, ensureOrganiserRow, deleteAdmin, setAdminStatus, updateProfile, saveEvent, deleteEvent,
     saveCategory, deleteCategory, createOrder, approveOrder, rejectOrder, lookupOrder,
-    checkIn, saveSettings, uploadImage, resetDemo, refresh,
+    checkIn, saveSettings, uploadImage, updateAvatar, resetDemo, refresh,
   }
 
   return (

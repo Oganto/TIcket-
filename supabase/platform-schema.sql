@@ -26,6 +26,8 @@ create table if not exists public.profiles (
   username text not null unique,
   email text not null default '',
   display_name text not null default '',
+  avatar_url text not null default '',
+  brand_name text not null default '',
   role text not null default 'customer' check (role in ('super_admin', 'admin', 'customer')),
   status text not null default 'active' check (status in ('active', 'suspended')),
   created_at timestamptz not null default now()
@@ -38,6 +40,8 @@ create table if not exists public.admins (
   display_name text not null,
   email text not null default '',
   bio text not null default '',
+  logo_url text not null default '',
+  brand_name text not null default '',
   bank_name text not null default '',
   bank_account_number text not null default '',
   bank_account_name text not null default '',
@@ -157,23 +161,23 @@ create table if not exists public.audit_logs (
 );
 
 -- ---------- Helpers ----------
-create or replace function public.is_super_admin()
+create or replace function public.is_super_admin(uid uuid default auth.uid())
 returns boolean
 language sql stable security definer set search_path = public
 as $$
   select exists (
     select 1 from public.profiles
-    where id = auth.uid() and role = 'super_admin' and status = 'active'
+    where id = uid and role = 'super_admin' and status = 'active'
   );
 $$;
 
-create or replace function public.is_active_admin()
+create or replace function public.is_active_admin(uid uuid default auth.uid())
 returns boolean
 language sql stable security definer set search_path = public
 as $$
   select exists (
     select 1 from public.profiles
-    where id = auth.uid() and status = 'active'
+    where id = uid and status = 'active'
       and role in ('admin', 'super_admin')
   );
 $$;
@@ -208,6 +212,12 @@ create policy profiles_super_write on public.profiles for all
 drop policy if exists profiles_self_insert on public.profiles;
 create policy profiles_self_insert on public.profiles for insert
   with check (id = auth.uid() and role = 'customer' and status = 'active');
+-- Self profile edits (name/avatar/brand). Role/status changes are blocked
+-- for non-super-admins by the guard trigger in align-live-schema.sql;
+-- fresh installs should run that file too (it is idempotent).
+drop policy if exists profiles_self_update on public.profiles;
+create policy profiles_self_update on public.profiles for update
+  using (id = auth.uid()) with check (id = auth.uid());
 
 -- admins: public read (slug, display name, bank details shown at checkout);
 -- an admin edits only their own row; Super Admin manages all.
@@ -359,7 +369,8 @@ grant execute on function public.lookup_order(text, text) to anon, authenticated
 -- signed URLs. The v1 frontend stores the public URL returned on upload,
 -- so if you make the bucket private, switch proof viewing to signed URLs.
 insert into storage.buckets (id, name, public)
-values ('flyers', 'flyers', true), ('payment-proofs', 'payment-proofs', true)
+values ('flyers', 'flyers', true), ('payment-proofs', 'payment-proofs', true),
+       ('avatars', 'avatars', true)
 on conflict (id) do nothing;
 
 drop policy if exists flyers_public_read on storage.objects;
@@ -371,6 +382,17 @@ create policy flyers_admin_write on storage.objects for insert
 drop policy if exists flyers_admin_update on storage.objects;
 create policy flyers_admin_update on storage.objects for update
   using (bucket_id = 'flyers' and public.is_active_admin());
+
+drop policy if exists avatars_public_read on storage.objects;
+create policy avatars_public_read on storage.objects for select
+  using (bucket_id = 'avatars');
+drop policy if exists avatars_user_write on storage.objects;
+create policy avatars_user_write on storage.objects for insert
+  with check (bucket_id = 'avatars' and auth.uid() is not null);
+drop policy if exists avatars_user_update on storage.objects;
+create policy avatars_user_update on storage.objects for update
+  using (bucket_id = 'avatars' and auth.uid() is not null)
+  with check (bucket_id = 'avatars' and auth.uid() is not null);
 
 drop policy if exists proofs_customer_upload on storage.objects;
 create policy proofs_customer_upload on storage.objects for insert

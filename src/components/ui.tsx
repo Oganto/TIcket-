@@ -1,11 +1,75 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import {
-  CalendarDays, LayoutDashboard, LogOut, MapPin, Menu, Plus, Search, ShieldCheck, Ticket, User, X,
+  CalendarDays, LayoutDashboard, LogOut, MapPin, Menu, Plus, Search, ShieldCheck, Ticket, Upload, User, X,
 } from 'lucide-react'
 import { useStore } from '../store'
 import type { EventItem } from '../types'
-import { fmtDate, fmtTime, initials, ngn } from '../utils'
+import { fmtDate, fmtTime, initials, ngn, presentedBy } from '../utils'
+
+/** Organiser logo / profile picture, falling back to initials. */
+export function Avatar({ name, logoUrl, size = 44, rounded = 'full', className = '' }: {
+  name: string; logoUrl?: string; size?: number; rounded?: 'full' | 'xl'; className?: string
+}) {
+  const radius = rounded === 'full' ? 'rounded-full' : 'rounded-2xl'
+  if (logoUrl) {
+    return (
+      <img src={logoUrl} alt={`${name} logo`} width={size} height={size}
+        className={`${radius} shrink-0 border border-white/10 bg-white object-cover ${className}`}
+        style={{ width: size, height: size }} loading="lazy" />
+    )
+  }
+  return (
+    <span aria-hidden className={`${radius} flex shrink-0 items-center justify-center bg-[rgba(15,191,95,.14)] font-extrabold text-[#0fbf5f] ${className}`}
+      style={{ width: size, height: size, fontSize: Math.max(11, Math.round(size * 0.36)) }}>
+      {initials(name)}
+    </span>
+  )
+}
+
+/** Upload/change/remove an organiser logo (stored in the avatars bucket,
+ *  inline-image fallback if storage is unavailable). */
+export function LogoUpload({ value, onChange, name, label = 'Logo / profile picture' }: {
+  value: string; onChange: (url: string) => void; name: string; label?: string
+}) {
+  const { uploadImage, toast } = useStore()
+  const ref = useRef<HTMLInputElement>(null)
+  const [busy, setBusy] = useState(false)
+  return (
+    <div>
+      <span className="label">{label}</span>
+      <input ref={ref} type="file" accept="image/*" className="sr-only" aria-label={`Upload ${label.toLowerCase()}`}
+        onChange={async (e) => {
+          const file = e.target.files?.[0]
+          e.target.value = ''
+          if (!file) return
+          setBusy(true)
+          try { onChange(await uploadImage(file, 'avatars')); toast('Logo uploaded — press Save to publish it.') }
+          catch (err) { toast(err instanceof Error ? err.message : 'Upload failed.', 'error') }
+          finally { setBusy(false) }
+        }} />
+      <div className="flex items-center gap-4 rounded-2xl border border-white/10 bg-[#141414] p-4">
+        <Avatar name={name || 'Organiser'} logoUrl={value} size={64} rounded="xl" />
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-white">{value ? 'Logo set' : 'No logo yet'}</p>
+          <p className="mt-0.5 text-xs leading-relaxed text-[#a1a1aa]">
+            People will recognise you by this on your page, event cards and checkout. Square image works best, up to 5MB.
+          </p>
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => ref.current?.click()}>
+              <Upload size={14} aria-hidden /> {busy ? 'Uploading…' : value ? 'Change logo' : 'Upload logo'}
+            </button>
+            {value && (
+              <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => onChange('')}>
+                Remove
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 export function Logo() {
   const { state } = useStore()
@@ -60,7 +124,7 @@ export function Header() {
               </button>
               <button className="icon-btn" aria-label={`Account: ${currentUser.displayName}. Open ${currentUser.role === 'customer' ? 'My Tickets' : 'dashboard'}`} title={currentUser.displayName}
                 onClick={() => navigate(dash)}>
-                <span className="text-xs font-extrabold">{initials(currentUser.displayName)}</span>
+                <Avatar name={currentUser.displayName} logoUrl={currentUser.logoUrl} size={34} />
               </button>
             </>
           ) : (
@@ -235,7 +299,10 @@ export function EventCard({ ev, wide = false }: { ev: EventItem; wide?: boolean 
             {from !== null
               ? <p className="text-[15px] font-semibold text-white">From {ngn(from)}</p>
               : <p className="text-[15px] font-semibold text-[#a1a1aa]">Tickets soon</p>}
-            <p className="truncate text-xs font-medium text-[#8b8b93]">{admin?.displayName ?? 'Organiser'}</p>
+            <p className="flex min-w-0 items-center gap-1.5 truncate text-xs font-medium text-[#8b8b93]">
+              {admin && <Avatar name={admin.displayName} logoUrl={admin.logoUrl} size={18} />}
+              <span className="truncate">by {presentedBy(admin) || 'Organiser'}</span>
+            </p>
           </div>
         </div>
       </Link>

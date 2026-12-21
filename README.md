@@ -71,7 +71,7 @@ revenue, check-in rate), bank + profile/slug settings.
    It creates `profiles`, `admins`, `events`, `ticket_categories`, `orders`,
    `payments`, `tickets`, `checkins`, `platform_settings`, `audit_logs`, the
    `lookup_order(reference, email)` RPC, storage buckets `flyers` +
-   `payment-proofs`, and all RLS policies.
+   `payment-proofs` + `avatars` (organiser logos), and all RLS policies.
 3. Authentication → Providers → Email → **turn OFF "Confirm email"**.
    Admin creation uses *register-then-promote*: the Super Admin's browser signs the
    new admin up on a throwaway client (hidden email `username@thetakeover.local`),
@@ -83,9 +83,13 @@ revenue, check-in rate), bank + profile/slug settings.
    `oganto@thetakeover.local` (Auto Confirm), then run the promotion SQL at the
    bottom of the schema file. (Or sign up on the site as a customer, then run
    `update public.profiles set role='super_admin' where email='<your email>';`.)
-   **Existing databases:** run [`supabase/customer-accounts.sql`](supabase/customer-accounts.sql)
-   once — it adds the customer role, order↔customer link and customer RLS.
-   (`supabase/self-signup.sql` is superseded; do not run it.)
+   **Existing/live databases:** run the ONE alignment migration
+   [`supabase/align-live-schema.sql`](supabase/align-live-schema.sql) once in the
+   SQL Editor — it adds every column the app uses (incl. `events.admin_id`,
+   organiser `logo_url`/`brand_name` shown as “by …”), backfills legacy
+   columns, recreates RLS/helpers/buckets and reloads the schema cache.
+   It supersedes `customer-accounts.sql`, `fix-profile-columns.sql`,
+   `super-admin-events-promote.sql` and `self-signup.sql`; do not run those.
 5. **QR email (Resend):** deploy the Edge Function and set its secrets:
    ```bash
    supabase functions deploy send-ticket-email
@@ -151,6 +155,6 @@ src/
   pages/AdminDashboard.tsx  organiser dashboard (events, orders, reports…)
   pages/Scanner.tsx       camera QR scanner + manual entry (lazy, zxing)
 supabase/platform-schema.sql          fresh-install schema
-supabase/customer-accounts.sql        run once on existing databases
+supabase/align-live-schema.sql        ONE alignment migration for existing/live databases (supersedes the older fix files)
 supabase/functions/send-ticket-email/ QR email Edge Function (Resend)
 ```

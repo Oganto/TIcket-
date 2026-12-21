@@ -17,30 +17,30 @@ export function seedState(): PlatformState {
       {
         id: 'super-1', username: 'oganto', email: 'oganto@thetakeover.fun', displayName: 'Oganto (Super Admin)',
         slug: 'oganto', role: 'super_admin', status: 'active', bio: 'Platform owner.',
-        bankName: '', bankAccountNumber: '', bankAccountName: '', password: 'takeover123', createdAt: now,
+        logoUrl: '', brandName: '', bankName: '', bankAccountNumber: '', bankAccountName: '', password: 'takeover123', createdAt: now,
       },
       {
         id: 'admin-eksu', username: 'eksubro', email: 'eksubro@example.com', displayName: 'EKSUbro Media',
         slug: 'eksubro', role: 'admin', status: 'active',
         bio: 'Campus events, parties and student experiences around EKSU.',
-        bankName: 'GTBank', bankAccountNumber: '0123456789', bankAccountName: 'EKSUBRO MEDIA', password: 'blogger123', createdAt: now,
+        logoUrl: '', brandName: 'Abdomazine TV', bankName: 'GTBank', bankAccountNumber: '0123456789', bankAccountName: 'EKSUBRO MEDIA', password: 'blogger123', createdAt: now,
       },
       {
         id: 'admin-campus', username: 'campusvibes', email: 'campusvibes@example.com', displayName: 'Campus Vibes NG',
         slug: 'campus-vibes', role: 'admin', status: 'active',
         bio: 'The loudest campus nights in the South-West.',
-        bankName: 'Access Bank', bankAccountNumber: '0987654321', bankAccountName: 'CAMPUS VIBES NG', password: 'blogger123', createdAt: now,
+        logoUrl: '', brandName: '', bankName: 'Access Bank', bankAccountNumber: '0987654321', bankAccountName: 'CAMPUS VIBES NG', password: 'blogger123', createdAt: now,
       },
       {
         id: 'admin-lagos', username: 'lagosnights', email: 'lagosnights@example.com', displayName: 'Lagos Nights',
         slug: 'lagos-nights', role: 'admin', status: 'active',
         bio: 'Curated Lagos nightlife, concerts and after-parties.',
-        bankName: 'Zenith Bank', bankAccountNumber: '1010101010', bankAccountName: 'LAGOS NIGHTS LTD', password: 'blogger123', createdAt: now,
+        logoUrl: '', brandName: '', bankName: 'Zenith Bank', bankAccountNumber: '1010101010', bankAccountName: 'LAGOS NIGHTS LTD', password: 'blogger123', createdAt: now,
       },
       {
         id: 'cust-adaeze', username: 'adaeze', email: 'adaeze@example.com', displayName: 'Adaeze Okafor',
         slug: '', role: 'customer', status: 'active', bio: '',
-        bankName: '', bankAccountNumber: '', bankAccountName: '', password: 'customer123', createdAt: now,
+        logoUrl: '', brandName: '', bankName: '', bankAccountNumber: '', bankAccountName: '', password: 'customer123', createdAt: now,
       },
     ],
     events: [

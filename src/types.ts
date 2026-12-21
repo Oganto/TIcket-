@@ -13,6 +13,12 @@ export interface AdminUser {
   role: Role
   status: AdminStatus
   bio: string
+  /** Organiser logo image URL ('' = show initials). Shown on organiser page,
+   *  event cards/detail, checkout and admin lists. */
+  logoUrl: string
+  /** Optional presented-by brand name, shown as "by <brandName>"
+   *  (e.g. "by Abdomazine TV"). '' = fall back to displayName. */
+  brandName: string
   bankName: string
   bankAccountNumber: string
   bankAccountName: string
