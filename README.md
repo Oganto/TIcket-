@@ -1,27 +1,130 @@
-# THE TAKE OVER — EKSU ticketing
+# The Takeover — Multi-Admin Event Ticketing Platform v1
 
-Ticketing site for **THE TAKE OVER**, November 20, Club Luna (opposite EKSU Field).
-React + TypeScript + Vite, Supabase (auth, database, storage, email function), deployed on Vercel.
+One website (**thetakeover.fun**), one **Super Admin**, many independent **event admins**
+(start: 3 bloggers, scales to 100+ without rebuild). Each admin gets their own login,
+public page (`thetakeover.fun/<slug>`), bank account, events, orders, customers, QR
+tickets and scanner — isolated from every other admin in the UI **and** by Supabase
+Row Level Security.
 
-Flow: landing → passes → bank-transfer payment → proof upload → admin approval → QR ticket by email.
+Stack: React + TypeScript + Vite + Tailwind CSS v4 + react-router + Supabase
+(Auth/DB/Storage) + Lucide icons + `qrcode` + `@zxing/browser` camera scanner.
+Deploys to Vercel as a static SPA.
 
-## What is in this repo right now
+## Run it (demo mode — no setup)
 
-- `src/pages/*` — all pages (Home, Tickets, Payment, Ticket, Auth, Dashboard redesigned; Admin, Verify unchanged)
-- `src/components/*` — new 3D flyer card, pass cards, countdown
-- `src/styles/redesign.css` — the new design system (all classes prefixed `to-`)
-- `src/App.tsx`, `src/data/event.ts`
-- `supabase/functions/send-ticket-email/index.ts` — emails the QR ticket after approval
+```bash
+npm install
+npm run dev
+```
 
-## Project files
+With no environment variables the app runs in **demo mode**: seeded Super Admin +
+3 blogger admins + events/categories/orders, persisted in `localStorage`, labelled
+in the footer. Reset anytime from Super Admin → Settings → Reset demo data.
 
-The Vite app, Supabase client, hooks, migrations, and config are in this repo.
-Build with `npm install` and `npm run build`. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in Vercel (see `.env.example`). Do not commit `.env`.
+### Demo accounts
 
-The live site is deployed on Vercel (project `the-take-over-tickets`).
+| Role | Username | Password |
+| --- | --- | --- |
+| Super Admin | `oganto` | `takeover123` |
+| Event admin (EKSUbro Media, `/eksubro`) | `eksubro` | `blogger123` |
+| Event admin (Campus Vibes NG, `/campus-vibes`) | `campusvibes` | `blogger123` |
+| Event admin (Lagos Nights, `/lagos-nights`) | `lagosnights` | `blogger123` |
 
-## Never commit secrets
+Seeded orders to try: `TKO-DEMO01` / `adaeze@example.com` (approved, 2 QR tickets),
+`TKO-DEMO02` / `tunde@example.com` (pending). Demo ticket `TKT-DEMO-0001` scans valid
+once as EKSUbro, then reports "already used".
 
-`.env` is in `.gitignore`. Keep Supabase and Resend keys in Vercel / Supabase environment settings.
+## What's inside
 
-The `send-ticket-email` function reads `RESEND_API_KEY` and `EMAIL_FROM` from Supabase Edge Function secrets. `SITE_URL` is optional. Redeploy that function after changing it.
+**Public** — `/` homepage (events across all admins, search + city/organiser filters),
+`/<admin-slug>` organiser page, `/event/:slug` event page with categories, availability
+and sale windows, purchase flow (category + quantity → customer details → that admin's
+bank transfer instructions → payment-proof upload with preview → pending order with
+reference), `/order-lookup` (reference + email → status and QR tickets after approval),
+`/login`, `/how-it-works`, `/terms`, `/privacy`, `/contact`, 404.
+
+**Super Admin** (`/super-admin`) — platform stats (revenue, orders, tickets, admins,
+events), create/edit/suspend/reactivate/delete admins (name, username, email, slug,
+bank details, password), all events/orders/payments tables with proof viewing and
+approve/reject, per-admin performance, global settings (platform name, maintenance
+mode, commission % placeholder config, admin-registration note).
+
+**Event Admin** (`/dashboard`, own data only) — dashboard stats + revenue bars, event
+CRUD (flyer upload or gradient cover, draft/published), ticket-category CRUD (NGN price,
+quantity, sale window, max per order), orders with proof view + approve (generates a
+unique QR ticket per quantity) / reject with reason, customers, tickets, camera QR
+scanner (`@zxing/browser`) with manual-code fallback and valid / already-used /
+wrong-event / unpaid / not-found / invalid results, reports (sales by event/category,
+revenue, check-in rate), bank + profile/slug settings.
+
+## Go live with Supabase
+
+1. Create a **fresh** Supabase project (existing data is being cleared).
+2. SQL Editor → run [`supabase/platform-schema.sql`](supabase/platform-schema.sql).
+   It creates `profiles`, `admins`, `events`, `ticket_categories`, `orders`,
+   `payments`, `tickets`, `checkins`, `platform_settings`, `audit_logs`, the
+   `lookup_order(reference, email)` RPC, storage buckets `flyers` +
+   `payment-proofs`, and all RLS policies.
+3. Authentication → Providers → Email → **turn OFF "Confirm email"**.
+   Admin creation uses *register-then-promote*: the Super Admin's browser signs the
+   new admin up on a throwaway client (hidden email `username@thetakeover.local`),
+   then inserts their profile + admin rows. Without a service-role key in the
+   frontend (never put one there), this is the supported path — and it needs
+   confirmations off. Alternative: create each admin in Authentication → Users
+   yourself, then insert matching `profiles`/`admins` rows (see schema footer).
+4. Create + promote the Super Admin: Authentication → Users → Add user
+   `oganto@thetakeover.local` (Auto Confirm), then run the promotion SQL at the
+   bottom of the schema file.
+5. Copy `.env.example` to `.env` and fill `VITE_SUPABASE_URL` +
+   `VITE_SUPABASE_ANON_KEY` (anon/public key only).
+6. `npm run build` and deploy (below). Sign in as `oganto`, create the 3 blogger
+   admins, hand each their username + password, and have them set bank details
+   before publishing events.
+
+### Security model
+
+- Every admin-owned row carries `admin_id`; RLS enforces `admin_id = auth.uid()`
+  for admins and full access for `super_admin`. Frontend filtering is a second layer.
+- Customers never read `orders`/`tickets` directly: anon may only insert a pending
+  order for a published event, and retrieve their own order via the
+  `lookup_order` RPC (reference + email must both match).
+- Public reads are limited to published events/categories and organiser public
+  fields (including the bank account shown at checkout).
+- Payment proofs: the schema creates `payment-proofs` as a public bucket so v1
+  proof viewing works by URL. Proofs can show bank details — for production
+  hardening, make the bucket private and switch proof viewing to signed URLs
+  (noted in the schema).
+- Availability counts in Supabase mode are computed from orders visible to the
+  signed-in user; anonymous shoppers see category quantity but not other
+  customers' orders (RLS). Oversell is still bounded at approval time by the
+  organiser; add a `security definer` availability RPC if strict public
+  remaining-counts become necessary.
+
+## Deploy to Vercel
+
+1. Push this folder to a **new** GitHub repo (do not reuse the old ticket repo).
+2. Vercel → Add New Project → import the repo. Framework preset: Vite.
+   Build command `npm run build`, output `dist` (defaults are fine;
+   `vercel.json` already handles SPA rewrites + security headers, including
+   `camera=(self)` so the QR scanner works).
+3. Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in Project → Settings →
+   Environment Variables (omit them only if you intentionally want demo mode live).
+4. Attach the `thetakeover.fun` domain when ready to cut over from the old site.
+
+## Project layout
+
+```
+src/
+  App.tsx                 routes (lazy dashboards, /:slug organiser page)
+  store.tsx               demo + Supabase data layer, toasts, confirm dialogs
+  seed.ts                 demo seed (Super Admin + 3 bloggers + events/orders)
+  supabase.ts             client + username -> hidden-email mapping
+  components/ui.tsx       header/footer, cards, modal, stats, QR image
+  components/orders.tsx   orders table (proof/approve/reject), revenue bars
+  pages/Public.tsx        home, organiser, event + checkout, lookup, static
+  pages/Auth.tsx          login + role guards
+  pages/SuperAdmin.tsx    overview, admins, all events/orders, settings
+  pages/AdminDashboard.tsx  organiser dashboard (events, orders, reports…)
+  pages/Scanner.tsx       camera QR scanner + manual entry (lazy, zxing)
+supabase/platform-schema.sql
+```

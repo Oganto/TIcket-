@@ -1,0 +1,656 @@
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createClient } from '@supabase/supabase-js'
+import { supabase, supabaseEnabled, internalEmail } from './supabase'
+import { seedState } from './seed'
+import type {
+  AdminStatus, AdminUser, CheckInResult, EventItem, Order, PlatformSettings,
+  PlatformState, Ticket, TicketCategory,
+} from './types'
+import { RESERVED_SLUGS, fileToDataUrl, orderReference, slugify, ticketCode, uid } from './utils'
+
+const LS_KEY = 'thetakeover-platform-v1'
+
+export interface AdminInput {
+  displayName: string; username: string; email: string; slug: string; bio: string
+  bankName: string; bankAccountNumber: string; bankAccountName: string; password?: string
+}
+export type EventInput = Omit<EventItem, 'id' | 'adminId' | 'createdAt'>
+export type CategoryInput = Omit<TicketCategory, 'id' | 'adminId'>
+export interface OrderInput {
+  eventId: string; categoryId: string; customerName: string; customerEmail: string
+  customerPhone: string; quantity: number; proofUrl: string
+}
+
+interface StoreApi {
+  state: PlatformState
+  loading: boolean
+  demo: boolean
+  currentUser: AdminUser | null
+  toast: (msg: string, kind?: 'success' | 'error' | 'info') => void
+  confirm: (title: string, body: string, confirmLabel?: string) => Promise<boolean>
+  login: (username: string, password: string) => Promise<string | null>
+  logout: () => Promise<void>
+  saveAdmin: (input: AdminInput, id?: string) => Promise<string | null>
+  deleteAdmin: (id: string) => Promise<void>
+  setAdminStatus: (id: string, status: AdminStatus) => Promise<void>
+  updateProfile: (id: string, patch: Partial<AdminUser>) => Promise<string | null>
+  saveEvent: (adminId: string, input: EventInput, id?: string) => Promise<string | null>
+  deleteEvent: (id: string) => Promise<void>
+  saveCategory: (adminId: string, input: CategoryInput, id?: string) => Promise<string | null>
+  deleteCategory: (id: string) => Promise<void>
+  createOrder: (input: OrderInput) => Promise<Order>
+  approveOrder: (id: string) => Promise<void>
+  rejectOrder: (id: string, reason: string) => Promise<void>
+  lookupOrder: (reference: string, email: string) => Promise<{ order: Order; tickets: Ticket[] } | null>
+  checkIn: (code: string, opts: { adminId: string; eventId?: string }) => Promise<CheckInResult>
+  saveSettings: (patch: Partial<PlatformSettings>) => Promise<void>
+  uploadImage: (file: File, bucket: 'flyers' | 'payment-proofs') => Promise<string>
+  resetDemo: () => void
+  refresh: () => Promise<void>
+}
+
+const Ctx = createContext<StoreApi | null>(null)
+export const useStore = () => {
+  const v = useContext(Ctx)
+  if (!v) throw new Error('useStore outside provider')
+  return v
+}
+
+function loadDemo(): PlatformState {
+  try {
+    const raw = localStorage.getItem(LS_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw) as PlatformState
+      if (parsed && Array.isArray(parsed.admins) && Array.isArray(parsed.events)) return parsed
+    }
+  } catch { /* fall through to seed */ }
+  return seedState()
+}
+
+const emptyState = (): PlatformState => ({
+  admins: [], events: [], categories: [], orders: [], tickets: [],
+  settings: seedState().settings, sessionUserId: null,
+})
+
+/* ---------- Supabase row mappers ---------- */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Row = any
+const mapAdmin = (p: Row, a: Row | undefined): AdminUser => ({
+  id: p.id, username: p.username, email: a?.email ?? '', displayName: a?.display_name ?? p.username,
+  slug: a?.slug ?? p.username, role: p.role, status: p.status, bio: a?.bio ?? '',
+  bankName: a?.bank_name ?? '', bankAccountNumber: a?.bank_account_number ?? '',
+  bankAccountName: a?.bank_account_name ?? '', createdAt: p.created_at ?? '',
+})
+const mapEvent = (r: Row): EventItem => ({
+  id: r.id, adminId: r.admin_id, title: r.title, slug: r.slug, description: r.description ?? '',
+  startsAt: r.starts_at, venue: r.venue ?? '', city: r.city ?? '', flyerUrl: r.flyer_url ?? '',
+  gradient: r.gradient ?? '', status: r.status, createdAt: r.created_at ?? '',
+})
+const mapCategory = (r: Row): TicketCategory => ({
+  id: r.id, adminId: r.admin_id, eventId: r.event_id, name: r.name, description: r.description ?? '',
+  price: Number(r.price), quantity: r.quantity, saleStart: r.sale_start ?? '', saleEnd: r.sale_end ?? '',
+  maxPerOrder: r.max_per_order ?? 5,
+})
+const mapOrder = (r: Row): Order => ({
+  id: r.id, reference: r.reference, adminId: r.admin_id, eventId: r.event_id, categoryId: r.category_id,
+  customerName: r.customer_name, customerEmail: r.customer_email, customerPhone: r.customer_phone ?? '',
+  quantity: r.quantity, unitPrice: Number(r.unit_price), total: Number(r.total), status: r.status,
+  proofUrl: r.proof_url ?? '', rejectReason: r.reject_reason ?? '', createdAt: r.created_at ?? '',
+})
+const mapTicket = (r: Row): Ticket => ({
+  id: r.id, code: r.code, orderId: r.order_id, adminId: r.admin_id, eventId: r.event_id,
+  categoryId: r.category_id, status: r.status, checkedInAt: r.checked_in_at ?? '', createdAt: r.created_at ?? '',
+})
+
+interface Toast { id: number; msg: string; kind: 'success' | 'error' | 'info' }
+
+export function StoreProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<PlatformState>(() => (supabaseEnabled ? emptyState() : loadDemo()))
+  const [loading, setLoading] = useState(supabaseEnabled)
+  const [toasts, setToasts] = useState<Toast[]>([])
+  const [confirmState, setConfirmState] = useState<{ title: string; body: string; label: string } | null>(null)
+  const confirmResolver = useRef<((v: boolean) => void) | null>(null)
+  const stateRef = useRef(state)
+  stateRef.current = state
+
+  const toast = useCallback((msg: string, kind: Toast['kind'] = 'success') => {
+    const id = Date.now() + Math.random()
+    setToasts((t) => [...t, { id, msg, kind }])
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4200)
+  }, [])
+
+  const confirm = useCallback((title: string, body: string, label = 'Confirm') =>
+    new Promise<boolean>((resolve) => {
+      confirmResolver.current = resolve
+      setConfirmState({ title, body, label })
+    }), [])
+
+  const commit = useCallback((next: PlatformState) => {
+    setState(next)
+    if (!supabaseEnabled) {
+      try { localStorage.setItem(LS_KEY, JSON.stringify(next)) } catch { /* storage full: keep in-memory */ }
+    }
+  }, [])
+  const patch = useCallback((fn: (s: PlatformState) => PlatformState) => commit(fn(stateRef.current)), [commit])
+
+  const refresh = useCallback(async () => {
+    if (!supabase) return
+    const [profiles, admins, events, categories, orders, tickets, settings] = await Promise.all([
+      supabase.from('profiles').select('*'),
+      supabase.from('admins').select('*'),
+      supabase.from('events').select('*').order('starts_at'),
+      supabase.from('ticket_categories').select('*'),
+      supabase.from('orders').select('*').order('created_at', { ascending: false }),
+      supabase.from('tickets').select('*').order('created_at', { ascending: false }),
+      supabase.from('platform_settings').select('*').eq('id', 1).maybeSingle(),
+    ])
+    const adminRows = (admins.data ?? []) as Row[]
+    setState((s) => ({
+      ...s,
+      admins: ((profiles.data ?? []) as Row[]).map((p) => mapAdmin(p, adminRows.find((a) => a.id === p.id))),
+      events: ((events.data ?? []) as Row[]).map(mapEvent),
+      categories: ((categories.data ?? []) as Row[]).map(mapCategory),
+      orders: ((orders.data ?? []) as Row[]).map(mapOrder),
+      tickets: ((tickets.data ?? []) as Row[]).map(mapTicket),
+      settings: settings.data
+        ? {
+            platformName: settings.data.platform_name, maintenance: settings.data.maintenance,
+            commissionPercent: Number(settings.data.commission_percent ?? 0),
+            adminRegistrationNote: settings.data.admin_registration_note ?? '',
+          }
+        : s.settings,
+    }))
+  }, [])
+
+  useEffect(() => {
+    if (!supabase) return
+    let alive = true
+    ;(async () => {
+      const { data } = await supabase.auth.getSession()
+      if (!alive) return
+      setState((s) => ({ ...s, sessionUserId: data.session?.user.id ?? null }))
+      await refresh()
+      if (alive) setLoading(false)
+    })()
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => {
+      setState((s) => ({ ...s, sessionUserId: session?.user.id ?? null }))
+      void refresh()
+    })
+    return () => { alive = false; sub.subscription.unsubscribe() }
+  }, [refresh])
+
+  const currentUser = state.admins.find((a) => a.id === state.sessionUserId) ?? null
+
+  const login: StoreApi['login'] = async (username, password) => {
+    const u = username.trim().toLowerCase()
+    if (!u || !password) return 'Enter your username and password.'
+    if (supabase) {
+      const { data, error } = await supabase.auth.signInWithPassword({ email: internalEmail(u), password })
+      if (error) return 'Invalid username or password.'
+      await refresh()
+      const me = stateRef.current.admins.find((a) => a.id === data.user.id)
+      // refresh() updates state asynchronously; re-check profile directly for suspension.
+      const { data: profile } = await supabase.from('profiles').select('status').eq('id', data.user.id).maybeSingle()
+      if (profile?.status === 'suspended' || me?.status === 'suspended') {
+        await supabase.auth.signOut()
+        return 'This account has been suspended. Contact the Super Admin.'
+      }
+      return null
+    }
+    const user = stateRef.current.admins.find((a) => a.username.toLowerCase() === u)
+    if (!user || user.password !== password) return 'Invalid username or password.'
+    if (user.status === 'suspended') return 'This account has been suspended. Contact the Super Admin.'
+    patch((s) => ({ ...s, sessionUserId: user.id }))
+    return null
+  }
+
+  const logout = async () => {
+    if (supabase) await supabase.auth.signOut()
+    patch((s) => ({ ...s, sessionUserId: null }))
+  }
+
+  const validateAdminInput = (input: AdminInput, excludeId?: string): string | null => {
+    const s = stateRef.current
+    if (!input.displayName.trim()) return 'Display name is required.'
+    if (!/^[a-z0-9_]{3,30}$/.test(input.username.trim().toLowerCase()))
+      return 'Username must be 3–30 characters: lowercase letters, numbers or underscores.'
+    const slug = slugify(input.slug || input.username)
+    if (!slug) return 'A public slug is required.'
+    if (RESERVED_SLUGS.has(slug)) return `"${slug}" is reserved by the platform. Choose another slug.`
+    if (s.admins.some((a) => a.id !== excludeId && a.username.toLowerCase() === input.username.trim().toLowerCase()))
+      return 'That username is already taken.'
+    if (s.admins.some((a) => a.id !== excludeId && a.slug === slug)) return 'That public slug is already taken.'
+    if (input.email && !/^\S+@\S+\.\S+$/.test(input.email)) return 'Enter a valid contact email.'
+    if (input.bankAccountNumber && !/^\d{10}$/.test(input.bankAccountNumber.replace(/\s/g, '')))
+      return 'Bank account number should be 10 digits.'
+    return null
+  }
+
+  const saveAdmin: StoreApi['saveAdmin'] = async (input, id) => {
+    const err = validateAdminInput(input, id)
+    if (err) return err
+    const slug = slugify(input.slug || input.username)
+    const username = input.username.trim().toLowerCase()
+    if (supabase) {
+      try {
+        let userId = id
+        if (!id) {
+          if (!input.password || input.password.length < 6) return 'Set a password of at least 6 characters for the new admin.'
+          // Register-then-promote: a throwaway client signs the admin up without
+          // disturbing the Super Admin session, then we create profile + admin rows.
+          // Requires "Confirm email" OFF in Supabase Auth settings (see README).
+          const url = import.meta.env.VITE_SUPABASE_URL as string
+          const anon = import.meta.env.VITE_SUPABASE_ANON_KEY as string
+          const temp = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } })
+          const { data, error } = await temp.auth.signUp({ email: internalEmail(username), password: input.password })
+          if (error || !data.user) return error?.message ?? 'Could not create the admin login.'
+          userId = data.user.id
+          const { error: pErr } = await supabase.from('profiles').insert({ id: userId, username, role: 'admin', status: 'active' })
+          if (pErr) return `Login created but profile failed: ${pErr.message}. See README (register-then-promote).`
+        }
+        const row = {
+          id: userId, slug, display_name: input.displayName.trim(), email: input.email.trim(), bio: input.bio.trim(),
+          bank_name: input.bankName.trim(), bank_account_number: input.bankAccountNumber.replace(/\s/g, ''),
+          bank_account_name: input.bankAccountName.trim(),
+        }
+        const { error: aErr } = await supabase.from('admins').upsert(row)
+        if (aErr) return aErr.message
+        if (id) await supabase.from('profiles').update({ username }).eq('id', id)
+        await refresh()
+        return null
+      } catch (e) {
+        return e instanceof Error ? e.message : 'Could not save admin.'
+      }
+    }
+    if (id) {
+      patch((s) => ({
+        ...s,
+        admins: s.admins.map((a) => a.id === id
+          ? { ...a, ...input, username, slug, password: input.password ? input.password : a.password }
+          : a),
+      }))
+    } else {
+      if (!input.password || input.password.length < 6) return 'Set a password of at least 6 characters for the new admin.'
+      const admin: AdminUser = {
+        id: uid(), username, email: input.email.trim(), displayName: input.displayName.trim(), slug,
+        role: 'admin', status: 'active', bio: input.bio.trim(), bankName: input.bankName.trim(),
+        bankAccountNumber: input.bankAccountNumber.replace(/\s/g, ''), bankAccountName: input.bankAccountName.trim(),
+        password: input.password, createdAt: new Date().toISOString(),
+      }
+      patch((s) => ({ ...s, admins: [...s.admins, admin] }))
+    }
+    return null
+  }
+
+  const deleteAdmin = async (id: string) => {
+    if (supabase) {
+      await supabase.from('admins').delete().eq('id', id)
+      await supabase.from('profiles').delete().eq('id', id)
+      await refresh()
+      return
+    }
+    patch((s) => ({
+      ...s,
+      admins: s.admins.filter((a) => a.id !== id),
+      events: s.events.filter((e) => e.adminId !== id),
+      categories: s.categories.filter((c) => c.adminId !== id),
+      orders: s.orders.filter((o) => o.adminId !== id),
+      tickets: s.tickets.filter((t) => t.adminId !== id),
+    }))
+  }
+
+  const setAdminStatus = async (id: string, status: AdminStatus) => {
+    if (supabase) {
+      const { error } = await supabase.from('profiles').update({ status }).eq('id', id)
+      if (error) throw new Error(error.message)
+      await refresh()
+      return
+    }
+    patch((s) => ({ ...s, admins: s.admins.map((a) => (a.id === id ? { ...a, status } : a)) }))
+  }
+
+  const updateProfile: StoreApi['updateProfile'] = async (id, patchObj) => {
+    const me = stateRef.current.admins.find((a) => a.id === id)
+    if (!me) return 'Account not found.'
+    const merged = { ...me, ...patchObj }
+    const err = validateAdminInput(merged, id)
+    if (err) return err
+    const slug = slugify(merged.slug)
+    if (supabase) {
+      const { error } = await supabase.from('admins').upsert({
+        id, slug, display_name: merged.displayName, email: merged.email, bio: merged.bio,
+        bank_name: merged.bankName, bank_account_number: merged.bankAccountNumber.replace(/\s/g, ''),
+        bank_account_name: merged.bankAccountName,
+      })
+      if (error) return error.message
+      await refresh()
+      return null
+    }
+    patch((s) => ({ ...s, admins: s.admins.map((a) => (a.id === id ? { ...merged, slug } : a)) }))
+    return null
+  }
+
+  const saveEvent: StoreApi['saveEvent'] = async (adminId, input, id) => {
+    if (!input.title.trim()) return 'Event title is required.'
+    if (!input.startsAt) return 'Event date and time are required.'
+    if (!input.venue.trim() || !input.city.trim()) return 'Venue and city are required.'
+    const slug = slugify(input.slug || input.title)
+    if (!slug) return 'A valid event slug is required.'
+    if (stateRef.current.events.some((e) => e.id !== id && e.slug === slug))
+      return 'Another event already uses that slug. Tweak the title or slug.'
+    if (supabase) {
+      const row = {
+        admin_id: adminId, title: input.title.trim(), slug, description: input.description,
+        starts_at: new Date(input.startsAt).toISOString(), venue: input.venue, city: input.city,
+        flyer_url: input.flyerUrl, gradient: input.gradient, status: input.status,
+      }
+      const { error } = id
+        ? await supabase.from('events').update(row).eq('id', id)
+        : await supabase.from('events').insert(row)
+      if (error) return error.message
+      await refresh()
+      return null
+    }
+    if (id) {
+      patch((s) => ({ ...s, events: s.events.map((e) => (e.id === id ? { ...e, ...input, slug } : e)) }))
+    } else {
+      const ev: EventItem = { ...input, slug, id: uid(), adminId, createdAt: new Date().toISOString() }
+      patch((s) => ({ ...s, events: [...s.events, ev] }))
+    }
+    return null
+  }
+
+  const deleteEvent = async (id: string) => {
+    if (supabase) {
+      const { error } = await supabase.from('events').delete().eq('id', id)
+      if (error) throw new Error(error.message)
+      await refresh()
+      return
+    }
+    patch((s) => ({
+      ...s,
+      events: s.events.filter((e) => e.id !== id),
+      categories: s.categories.filter((c) => c.eventId !== id),
+      orders: s.orders.filter((o) => o.eventId !== id),
+      tickets: s.tickets.filter((t) => t.eventId !== id),
+    }))
+  }
+
+  const saveCategory: StoreApi['saveCategory'] = async (adminId, input, id) => {
+    if (!input.name.trim()) return 'Category name is required.'
+    if (!(input.price >= 0)) return 'Price must be zero or more.'
+    if (!(input.quantity > 0)) return 'Quantity must be at least 1.'
+    if (!(input.maxPerOrder > 0)) return 'Max per order must be at least 1.'
+    if (input.saleStart && input.saleEnd && new Date(input.saleEnd) <= new Date(input.saleStart))
+      return 'Sale end must be after sale start.'
+    if (supabase) {
+      const row = {
+        admin_id: adminId, event_id: input.eventId, name: input.name.trim(), description: input.description,
+        price: input.price, quantity: input.quantity,
+        sale_start: input.saleStart ? new Date(input.saleStart).toISOString() : null,
+        sale_end: input.saleEnd ? new Date(input.saleEnd).toISOString() : null,
+        max_per_order: input.maxPerOrder,
+      }
+      const { error } = id
+        ? await supabase.from('ticket_categories').update(row).eq('id', id)
+        : await supabase.from('ticket_categories').insert(row)
+      if (error) return error.message
+      await refresh()
+      return null
+    }
+    if (id) {
+      patch((s) => ({ ...s, categories: s.categories.map((c) => (c.id === id ? { ...c, ...input } : c)) }))
+    } else {
+      const cat: TicketCategory = { ...input, id: uid(), adminId }
+      patch((s) => ({ ...s, categories: [...s.categories, cat] }))
+    }
+    return null
+  }
+
+  const deleteCategory = async (id: string) => {
+    if (supabase) {
+      const { error } = await supabase.from('ticket_categories').delete().eq('id', id)
+      if (error) throw new Error(error.message)
+      await refresh()
+      return
+    }
+    patch((s) => ({ ...s, categories: s.categories.filter((c) => c.id !== id) }))
+  }
+
+  const createOrder: StoreApi['createOrder'] = async (input) => {
+    const s = stateRef.current
+    const ev = s.events.find((e) => e.id === input.eventId)
+    const cat = s.categories.find((c) => c.id === input.categoryId)
+    if (!ev || ev.status !== 'published') throw new Error('This event is not on sale.')
+    if (!cat || cat.eventId !== ev.id) throw new Error('Choose a ticket category.')
+    const now = Date.now()
+    if (cat.saleStart && now < new Date(cat.saleStart).getTime()) throw new Error('Sales have not opened for this category yet.')
+    if (cat.saleEnd && now > new Date(cat.saleEnd).getTime()) throw new Error('Sales have closed for this category.')
+    if (input.quantity < 1 || input.quantity > cat.maxPerOrder)
+      throw new Error(`You can buy between 1 and ${cat.maxPerOrder} of this category per order.`)
+    const sold = s.orders
+      .filter((o) => o.categoryId === cat.id && o.status !== 'rejected')
+      .reduce((n, o) => n + o.quantity, 0)
+    if (sold + input.quantity > cat.quantity) throw new Error('Not enough tickets left in this category.')
+    if (!input.customerName.trim()) throw new Error('Enter your full name.')
+    if (!/^\S+@\S+\.\S+$/.test(input.customerEmail)) throw new Error('Enter a valid email address.')
+    if (input.customerPhone.replace(/\D/g, '').length < 10) throw new Error('Enter a valid phone number.')
+    if (!input.proofUrl) throw new Error('Upload your payment proof to submit this order.')
+
+    const order: Order = {
+      id: uid(), reference: orderReference(), adminId: ev.adminId, eventId: ev.id, categoryId: cat.id,
+      customerName: input.customerName.trim(), customerEmail: input.customerEmail.trim().toLowerCase(),
+      customerPhone: input.customerPhone.trim(), quantity: input.quantity, unitPrice: cat.price,
+      total: cat.price * input.quantity, status: 'pending', proofUrl: input.proofUrl,
+      rejectReason: '', createdAt: new Date().toISOString(),
+    }
+    if (supabase) {
+      // No .select() here: anon customers have no SELECT policy on orders
+      // (by design — lookup goes through the lookup_order RPC), so an
+      // insert-returning would be blocked by RLS. The id is client-generated.
+      const { error } = await supabase.from('orders').insert({
+        id: order.id,
+        reference: order.reference, admin_id: order.adminId, event_id: order.eventId, category_id: order.categoryId,
+        customer_name: order.customerName, customer_email: order.customerEmail, customer_phone: order.customerPhone,
+        quantity: order.quantity, unit_price: order.unitPrice, total: order.total,
+        status: 'pending', proof_url: order.proofUrl,
+      })
+      if (error) throw new Error(error.message)
+      const saved = order
+      await supabase.from('payments').insert({
+        order_id: saved.id, admin_id: saved.adminId, amount: saved.total,
+        method: 'bank_transfer', proof_url: saved.proofUrl, status: 'pending',
+      })
+      patch((st) => ({ ...st, orders: [saved, ...st.orders] }))
+      return saved
+    }
+    patch((st) => ({ ...st, orders: [order, ...st.orders] }))
+    return order
+  }
+
+  const approveOrder = async (id: string) => {
+    const order = stateRef.current.orders.find((o) => o.id === id)
+    if (!order) throw new Error('Order not found.')
+    if (order.status === 'approved') return
+    const existing = stateRef.current.tickets.filter((t) => t.orderId === id && t.status !== 'void')
+    const needed = Math.max(0, order.quantity - existing.length)
+    const fresh: Ticket[] = Array.from({ length: needed }, () => ({
+      id: uid(), code: ticketCode(), orderId: order.id, adminId: order.adminId, eventId: order.eventId,
+      categoryId: order.categoryId, status: 'valid' as const, checkedInAt: '', createdAt: new Date().toISOString(),
+    }))
+    if (supabase) {
+      const { error } = await supabase.from('orders').update({ status: 'approved', reject_reason: '' }).eq('id', id)
+      if (error) throw new Error(error.message)
+      if (fresh.length) {
+        const { error: tErr } = await supabase.from('tickets').insert(fresh.map((t) => ({
+          code: t.code, order_id: t.orderId, admin_id: t.adminId, event_id: t.eventId,
+          category_id: t.categoryId, status: 'valid',
+        })))
+        if (tErr) throw new Error(tErr.message)
+      }
+      await supabase.from('payments').update({ status: 'approved' }).eq('order_id', id)
+      await refresh()
+      return
+    }
+    patch((s) => ({
+      ...s,
+      orders: s.orders.map((o) => (o.id === id ? { ...o, status: 'approved' as const, rejectReason: '' } : o)),
+      tickets: [...fresh, ...s.tickets],
+    }))
+  }
+
+  const rejectOrder = async (id: string, reason: string) => {
+    if (supabase) {
+      const { error } = await supabase.from('orders')
+        .update({ status: 'rejected', reject_reason: reason }).eq('id', id)
+      if (error) throw new Error(error.message)
+      await supabase.from('payments').update({ status: 'rejected' }).eq('order_id', id)
+      await supabase.from('tickets').update({ status: 'void' }).eq('order_id', id).eq('status', 'valid')
+      await refresh()
+      return
+    }
+    patch((s) => ({
+      ...s,
+      orders: s.orders.map((o) => (o.id === id ? { ...o, status: 'rejected' as const, rejectReason: reason } : o)),
+      tickets: s.tickets.map((t) => (t.orderId === id && t.status === 'valid' ? { ...t, status: 'void' as const } : t)),
+    }))
+  }
+
+  const lookupOrder: StoreApi['lookupOrder'] = async (reference, email) => {
+    const ref = reference.trim().toUpperCase()
+    const em = email.trim().toLowerCase()
+    if (supabase) {
+      const { data, error } = await supabase.rpc('lookup_order', { p_reference: ref, p_email: em })
+      if (error || !data) return null
+      const payload = data as Row
+      if (!payload.order) return null
+      return {
+        order: mapOrder(payload.order),
+        tickets: ((payload.tickets ?? []) as Row[]).map(mapTicket),
+      }
+    }
+    const order = stateRef.current.orders.find(
+      (o) => o.reference.toUpperCase() === ref && o.customerEmail.toLowerCase() === em,
+    )
+    if (!order) return null
+    return { order, tickets: stateRef.current.tickets.filter((t) => t.orderId === order.id && t.status !== 'void') }
+  }
+
+  const checkIn: StoreApi['checkIn'] = async (rawCode, opts) => {
+    const code = rawCode.trim().toUpperCase()
+    if (!code) return { kind: 'invalid', message: 'Enter or scan a ticket code.' }
+    // Accept a full URL / JSON payload containing the code, as scanners may read either.
+    const match = code.match(/TKT-[A-Z0-9]{4}-[A-Z0-9]{4}/)
+    const lookup = match ? match[0] : code
+
+    let ticket = stateRef.current.tickets.find((t) => t.code.toUpperCase() === lookup)
+    if (!ticket && supabase) {
+      const { data } = await supabase.from('tickets').select('*').eq('code', lookup).maybeSingle()
+      if (data) ticket = mapTicket(data)
+    }
+    if (!ticket) {
+      const order = stateRef.current.orders.find((o) => o.reference.toUpperCase() === lookup)
+      if (order && order.status === 'pending')
+        return { kind: 'unpaid', message: `Order ${order.reference} is still pending payment verification. No ticket has been issued yet.` }
+      if (order && order.status === 'rejected')
+        return { kind: 'invalid', message: `Order ${order.reference} was rejected. This is not a valid ticket.` }
+      return { kind: 'not_found', message: 'Ticket not found. Check the code and try again.' }
+    }
+    if (ticket.adminId !== opts.adminId) {
+      const me = stateRef.current.admins.find((a) => a.id === opts.adminId)
+      if (me?.role !== 'super_admin')
+        return { kind: 'wrong_event', ticket, message: 'This ticket belongs to a different organiser.' }
+    }
+    if (opts.eventId && ticket.eventId !== opts.eventId)
+      return { kind: 'wrong_event', ticket, message: 'Wrong event — this ticket is for a different event.' }
+    const order = stateRef.current.orders.find((o) => o.id === ticket!.orderId)
+    if (order && order.status !== 'approved')
+      return { kind: 'unpaid', message: 'This ticket’s order has not been approved as paid.' }
+    if (ticket.status === 'void') return { kind: 'invalid', message: 'This ticket has been voided.' }
+    if (ticket.status === 'used')
+      return { kind: 'already_used', ticket, message: `Already checked in${ticket.checkedInAt ? ` at ${new Date(ticket.checkedInAt).toLocaleString('en-NG')}` : ''}. Do not admit again.` }
+
+    const usedAt = new Date().toISOString()
+    if (supabase) {
+      const { error } = await supabase.from('tickets')
+        .update({ status: 'used', checked_in_at: usedAt }).eq('id', ticket.id).eq('status', 'valid')
+      if (error) return { kind: 'invalid', message: error.message }
+      await supabase.from('checkins').insert({
+        ticket_id: ticket.id, admin_id: ticket.adminId, event_id: ticket.eventId, scanned_by: opts.adminId,
+      })
+      await refresh()
+    } else {
+      patch((s) => ({
+        ...s,
+        tickets: s.tickets.map((t) => (t.id === ticket!.id ? { ...t, status: 'used' as const, checkedInAt: usedAt } : t)),
+      }))
+    }
+    return { kind: 'valid', ticket: { ...ticket, status: 'used', checkedInAt: usedAt }, message: 'Valid ticket — checked in. Welcome in.' }
+  }
+
+  const saveSettings = async (patchObj: Partial<PlatformSettings>) => {
+    const next = { ...stateRef.current.settings, ...patchObj }
+    if (supabase) {
+      const { error } = await supabase.from('platform_settings').upsert({
+        id: 1, platform_name: next.platformName, maintenance: next.maintenance,
+        commission_percent: next.commissionPercent, admin_registration_note: next.adminRegistrationNote,
+      })
+      if (error) throw new Error(error.message)
+    }
+    patch((s) => ({ ...s, settings: next }))
+  }
+
+  const uploadImage: StoreApi['uploadImage'] = async (file, bucket) => {
+    if (file.size > 5 * 1024 * 1024) throw new Error('Image must be 5MB or smaller.')
+    if (!file.type.startsWith('image/')) throw new Error('Please choose an image file.')
+    if (supabase) {
+      const path = `${Date.now()}-${slugify(file.name.replace(/\.[^.]+$/, '')) || 'image'}-${uid().slice(0, 8)}.${file.name.split('.').pop() ?? 'jpg'}`
+      const { error } = await supabase.storage.from(bucket).upload(path, file, { upsert: false })
+      if (!error) {
+        const { data } = supabase.storage.from(bucket).getPublicUrl(path)
+        return data.publicUrl
+      }
+      // Bucket missing / policy not set yet: fall back to an inline image so the
+      // flow still works, and tell the user via console for the operator.
+      console.warn(`Storage upload to "${bucket}" failed, using inline image instead:`, error.message)
+    }
+    return fileToDataUrl(file)
+  }
+
+  const resetDemo = () => {
+    const fresh = seedState()
+    commit(fresh)
+  }
+
+  const api: StoreApi = {
+    state, loading, demo: !supabaseEnabled, currentUser, toast, confirm, login, logout,
+    saveAdmin, deleteAdmin, setAdminStatus, updateProfile, saveEvent, deleteEvent,
+    saveCategory, deleteCategory, createOrder, approveOrder, rejectOrder, lookupOrder,
+    checkIn, saveSettings, uploadImage, resetDemo, refresh,
+  }
+
+  return (
+    <Ctx.Provider value={api}>
+      {children}
+      <div className="fixed bottom-5 left-1/2 z-[90] flex w-[min(430px,calc(100vw-24px))] -translate-x-1/2 flex-col gap-2" role="status" aria-live="polite">
+        {toasts.map((t) => (
+          <div key={t.id} className={`toast rounded-2xl px-4 py-3 text-sm font-semibold shadow-xl ${
+            t.kind === 'error' ? 'bg-[#b42318] text-white' : t.kind === 'info' ? 'bg-[#2e1a24] text-white' : 'bg-[#067647] text-white'
+          }`}>{t.msg}</div>
+        ))}
+      </div>
+      {confirmState && (
+        <div className="fixed inset-0 z-[95] flex items-end justify-center bg-black/40 p-4 sm:items-center" role="dialog" aria-modal="true" aria-label={confirmState.title}>
+          <div className="modal-panel card w-full max-w-md p-6">
+            <h2 className="text-lg font-extrabold">{confirmState.title}</h2>
+            <p className="mt-2 text-sm leading-relaxed text-[#7a5c6b]">{confirmState.body}</p>
+            <div className="mt-5 flex gap-3">
+              <button className="btn btn-ghost flex-1" onClick={() => { confirmResolver.current?.(false); setConfirmState(null) }}>Cancel</button>
+              <button className="btn btn-primary flex-1" autoFocus onClick={() => { confirmResolver.current?.(true); setConfirmState(null) }}>{confirmState.label}</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </Ctx.Provider>
+  )
+}
