@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { Check, Eye, ImageOff, X } from 'lucide-react'
+import { Check, Eye, ImageOff, Mail, X } from 'lucide-react'
 import { useStore } from '../store'
 import type { Order } from '../types'
 import { fmtDateTime, ngn, presentedBy } from '../utils'
 import { Avatar, Empty, Field, Modal, StatusPill } from './ui'
 
 export function OrdersTable({ orders, showAdmin = false }: { orders: Order[]; showAdmin?: boolean }) {
-  const { state, approveOrder, rejectOrder, toast, confirm } = useStore()
+  const { state, approveOrder, resendTicketEmail, rejectOrder, toast, confirm } = useStore()
   const [proof, setProof] = useState<Order | null>(null)
   const [rejecting, setRejecting] = useState<Order | null>(null)
   const [reason, setReason] = useState('')
@@ -25,6 +25,16 @@ export function OrdersTable({ orders, showAdmin = false }: { orders: Order[]; sh
       toast(`Order ${o.reference} approved — QR tickets issued. ${emailNote}`)
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Approval failed.', 'error')
+    } finally { setBusyId('') }
+  }
+
+  const resend = async (o: Order) => {
+    setBusyId(o.id)
+    try {
+      const { emailed, emailNote } = await resendTicketEmail(o.id)
+      toast(emailNote, emailed ? 'success' : 'error')
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not resend QR email.', 'error')
     } finally { setBusyId('') }
   }
 
@@ -105,7 +115,12 @@ export function OrdersTable({ orders, showAdmin = false }: { orders: Order[]; sh
                         </button>
                       </div>
                     ) : o.status === 'approved' ? (
-                      <button className="btn btn-danger btn-sm" disabled={busyId === o.id} onClick={() => setRejecting(o)}>Void / reject</button>
+                      <div className="flex flex-wrap gap-2">
+                        <button className="btn btn-ghost btn-sm" disabled={busyId === o.id} onClick={() => void resend(o)}>
+                          <Mail size={15} aria-hidden /> Resend QR email
+                        </button>
+                        <button className="btn btn-danger btn-sm" disabled={busyId === o.id} onClick={() => setRejecting(o)}>Void / reject</button>
+                      </div>
                     ) : (
                       <button className="btn btn-ghost btn-sm" disabled={busyId === o.id} onClick={() => void approve(o)}>Approve instead</button>
                     )}

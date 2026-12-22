@@ -45,6 +45,7 @@ interface StoreApi {
   deleteCategory: (id: string) => Promise<void>
   createOrder: (input: OrderInput) => Promise<Order>
   approveOrder: (id: string) => Promise<{ emailed: boolean; emailNote: string }>
+  resendTicketEmail: (orderId: string) => Promise<{ emailed: boolean; emailNote: string }>
   rejectOrder: (id: string, reason: string) => Promise<void>
   lookupOrder: (reference: string, email: string) => Promise<{ order: Order; tickets: Ticket[] } | null>
   checkIn: (code: string, opts: { adminId: string; eventId?: string }) => Promise<CheckInResult>
@@ -704,6 +705,41 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return order
   }
 
+  const sendTicketEmail = async (order: Order): Promise<{ emailed: boolean; emailNote: string }> => {
+    if (!supabase) return { emailed: false, emailNote: 'Demo mode — no email sent. QR is in the customer account.' }
+    try {
+      const { data, error: fnErr } = await supabase.functions.invoke('send-ticket-email', { body: { orderId: order.id } })
+      if (data?.sent) return { emailed: true, emailNote: `QR ticket emailed to ${order.customerEmail}.` }
+      let reason = typeof data?.reason === 'string' ? data.reason : ''
+      let provider = typeof data?.provider === 'string' ? data.provider : ''
+      if (fnErr) {
+        try {
+          const ctx = (fnErr as { context?: Response }).context
+          if (ctx) {
+            const body = await ctx.clone().json().catch(async () => ({ reason: (await ctx.clone().text()).slice(0, 160) }))
+            if (typeof body?.reason === 'string' && body.reason) reason = body.reason
+            else if (typeof body?.error === 'string' && body.error) reason = body.error
+            else if (typeof body?.message === 'string' && body.message) reason = body.message
+            if (typeof body?.provider === 'string' && body.provider) provider = body.provider
+          }
+        } catch { /* keep whatever reason we already have */ }
+        if (!reason) reason = fnErr.message || 'send-ticket-email function not deployed/configured'
+      }
+      const detail = [reason, provider ? `provider: ${provider}` : ''].filter(Boolean).join(', ')
+      return { emailed: false, emailNote: `Email not sent (${detail || 'unknown reason'}). QR is in the customer account.` }
+    } catch (e) {
+      const msg = e instanceof Error && e.message ? ` (${e.message})` : ''
+      return { emailed: false, emailNote: `Email not sent${msg}. QR is in the customer account.` }
+    }
+  }
+
+  const resendTicketEmail: StoreApi['resendTicketEmail'] = async (orderId) => {
+    const order = stateRef.current.orders.find((o) => o.id === orderId)
+    if (!order) throw new Error('Order not found.')
+    if (order.status !== 'approved') return { emailed: false, emailNote: 'Only approved orders can have QR email resent.' }
+    return sendTicketEmail(order)
+  }
+
   const approveOrder: StoreApi['approveOrder'] = async (id) => {
     const order = stateRef.current.orders.find((o) => o.id === id)
     if (!order) throw new Error('Order not found.')
@@ -726,35 +762,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       await supabase.from('payments').update({ status: 'approved' }).eq('order_id', id)
       await refresh()
-      // Email the QR ticket(s) to the customer via the send-ticket-email
-      // Edge Function (Brevo, with Resend as fallback). Fail gracefully:
-      // QR stays in the customer's account + order lookup either way.
-      try {
-        const { data, error: fnErr } = await supabase.functions.invoke('send-ticket-email', { body: { orderId: id } })
-        if (data?.sent) return { emailed: true, emailNote: `QR ticket emailed to ${order.customerEmail}.` }
-        // Surface the function's real reason instead of guessing: non-2xx
-        // responses land in fnErr.context (a Response), 200s in data.
-        let reason = typeof data?.reason === 'string' ? data.reason : ''
-        let provider = typeof data?.provider === 'string' ? data.provider : ''
-        if (fnErr) {
-          try {
-            const ctx = (fnErr as { context?: Response }).context
-            if (ctx) {
-              const body = await ctx.clone().json().catch(async () => ({ reason: (await ctx.clone().text()).slice(0, 160) }))
-              if (typeof body?.reason === 'string' && body.reason) reason = body.reason
-              else if (typeof body?.error === 'string' && body.error) reason = body.error
-              else if (typeof body?.message === 'string' && body.message) reason = body.message
-              if (typeof body?.provider === 'string' && body.provider) provider = body.provider
-            }
-          } catch { /* keep whatever reason we already have */ }
-          if (!reason) reason = fnErr.message || 'send-ticket-email function not deployed/configured'
-        }
-        const detail = [reason, provider ? `provider: ${provider}` : ''].filter(Boolean).join(', ')
-        return { emailed: false, emailNote: `Email not sent (${detail || 'unknown reason'}). QR is in the customer account.` }
-      } catch (e) {
-        const msg = e instanceof Error && e.message ? ` (${e.message})` : ''
-        return { emailed: false, emailNote: `Email not sent${msg}. QR is in the customer account.` }
-      }
+      return sendTicketEmail(order)
     }
     patch((s) => ({
       ...s,
@@ -910,7 +918,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const api: StoreApi = {
     state, loading, demo: !supabaseEnabled, currentUser, toast, confirm, login, registerCustomer, logout,
     saveAdmin, searchUserByEmail, promoteToAdmin, demoteAdmin, ensureOrganiserRow, deleteAdmin, setAdminStatus, updateProfile, saveEvent, deleteEvent,
-    saveCategory, deleteCategory, createOrder, approveOrder, rejectOrder, lookupOrder,
+    saveCategory, deleteCategory, createOrder, approveOrder, resendTicketEmail, rejectOrder, lookupOrder,
     checkIn, saveSettings, uploadImage, updateAvatar, resetDemo, refresh,
   }
 
