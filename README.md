@@ -90,16 +90,58 @@ revenue, check-in rate), bank + profile/slug settings.
    columns, recreates RLS/helpers/buckets and reloads the schema cache.
    It supersedes `customer-accounts.sql`, `fix-profile-columns.sql`,
    `super-admin-events-promote.sql` and `self-signup.sql`; do not run those.
-5. **QR email (Resend):** deploy the Edge Function and set its secrets:
+5. **QR email (Brevo free tier; Resend fallback):** Brevo is the preferred
+   provider and its free plan needs no paid upgrade for this use. The function
+   uses Brevo whenever `BREVO_API_KEY` is set; Resend is used only when no
+   Brevo key is configured.
+
+   **Brevo setup**
+   1. Create/sign in to a free Brevo account. In Brevo, go to
+      **Settings → Senders, Domains & Dedicated IPs → Domains** and add
+      `thetakeover.fun`.
+   2. Brevo will show the DNS records for domain authentication. Add every
+      record exactly as Brevo provides it at the domain's DNS host (typically
+      a Brevo verification TXT record plus DKIM TXT/CNAME records; add a DMARC
+      TXT record too if Brevo offers/recommends one), then return to Brevo and
+      verify/authenticate the domain. DNS can take time to propagate.
+      Do not send production tickets from an unverified domain/address: Brevo
+      may reject the message or deliverability may suffer.
+   3. Make sure `tickets@thetakeover.fun` is allowed as a sender under the
+      authenticated domain (or verify that exact sender in Brevo if using a
+      single-sender setup for an initial test).
+   4. In Brevo, go to **SMTP & API → API Keys**, create an API key for this
+      platform, and copy it once. Keep it secret: never commit it or put it in
+      a `VITE_` frontend variable.
+   5. Link the Supabase CLI to the project if needed, deploy the function, and
+      set its secrets (replace the placeholder locally; do not commit the key):
+      ```bash
+      supabase link --project-ref <your-project-ref>
+      supabase functions deploy send-ticket-email
+      supabase secrets set \
+        BREVO_API_KEY=<your Brevo API key> \
+        TICKET_EMAIL_FROM="tickets@thetakeover.fun" \
+        TICKET_EMAIL_SENDER_NAME="The Takeover"
+      ```
+      `TICKET_EMAIL_FROM` may also be `"The Takeover <tickets@thetakeover.fun>"`;
+      if it contains a display name, that name is used. Otherwise
+      `TICKET_EMAIL_SENDER_NAME` (or `TICKET_EMAIL_FROM_NAME`) supplies it.
+   6. Test end to end: buy a ticket with an inbox you control, upload proof,
+      approve it as the owning admin/Super Admin, and confirm the email arrives
+      with one QR PNG attachment per ticket. Check Brevo's transactional logs
+      and the Supabase Edge Function logs if it does not.
+
+   **Resend fallback:** only if `BREVO_API_KEY` is absent, set
+   `RESEND_API_KEY` instead (with the same `TICKET_EMAIL_FROM`; verify the
+   domain in Resend, or omit the sender to use Resend's onboarding sender for
+   testing):
    ```bash
-   supabase functions deploy send-ticket-email
    supabase secrets set RESEND_API_KEY=<your Resend key> \
      TICKET_EMAIL_FROM="The Takeover <tickets@thetakeover.fun>"
    ```
-   Verify the sending domain in Resend first (or omit `TICKET_EMAIL_FROM` to use
-   Resend's onboarding sender for testing). Until this is configured, approval
-   still issues QR tickets — the admin sees an "email not configured" note and
-   the customer gets the QR under My Tickets + order lookup.
+
+   Until a provider is configured, approval still issues QR tickets — the
+   admin sees an "email not configured" note and the customer gets the QR
+   under My Tickets + order lookup.
 6. Copy `.env.example` to `.env` and fill `VITE_SUPABASE_URL` +
    `VITE_SUPABASE_ANON_KEY` (anon/public key only).
 7. `npm run build` and deploy (below). Sign in as `oganto`, create the 3 blogger
@@ -156,5 +198,5 @@ src/
   pages/Scanner.tsx       camera QR scanner + manual entry (lazy, zxing)
 supabase/platform-schema.sql          fresh-install schema
 supabase/align-live-schema.sql        ONE alignment migration for existing/live databases (supersedes the older fix files)
-supabase/functions/send-ticket-email/ QR email Edge Function (Resend)
+supabase/functions/send-ticket-email/ QR email Edge Function (Brevo; Resend fallback)
 ```

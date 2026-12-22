@@ -727,13 +727,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       await supabase.from('payments').update({ status: 'approved' }).eq('order_id', id)
       await refresh()
       // Email the QR ticket(s) to the customer via the send-ticket-email
-      // Edge Function (Resend). Fail gracefully: QR stays in the customer's
-      // account + order lookup either way.
+      // Edge Function (Brevo, with Resend as fallback). Fail gracefully:
+      // QR stays in the customer's account + order lookup either way.
       try {
         const { data, error: fnErr } = await supabase.functions.invoke('send-ticket-email', { body: { orderId: id } })
         if (fnErr) return { emailed: false, emailNote: 'Email not sent (send-ticket-email function not deployed/configured). QR is in the customer account.' }
         if (data?.sent) return { emailed: true, emailNote: `QR ticket emailed to ${order.customerEmail}.` }
-        return { emailed: false, emailNote: 'Email not configured yet (RESEND_API_KEY). QR is in the customer account.' }
+        return { emailed: false, emailNote: 'Email not configured yet (BREVO_API_KEY + verified sender). QR is in the customer account.' }
       } catch {
         return { emailed: false, emailNote: 'Email not sent. QR is in the customer account.' }
       }
