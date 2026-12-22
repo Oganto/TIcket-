@@ -455,7 +455,6 @@ export function EventPage() {
             {cats.length === 0 && <Empty title="No tickets on sale" body="The organiser has not added ticket categories yet." />}
             {cats.map((c) => {
               const st = saleState(c)
-              const left = Math.max(0, c.quantity - soldFor(c.id))
               const active = selected?.id === c.id
               return (
                 <button
@@ -470,10 +469,9 @@ export function EventPage() {
                   {c.description && <span className="mt-1 block text-sm text-[#a1a1aa]">{c.description}</span>}
                   <span className="mt-3 flex flex-wrap gap-2 text-xs font-semibold text-[#a1a1aa]">
                     <span className="chip">
-                      {st === 'open' ? `${left} left` : st === 'soldout' ? 'Sold out' : st === 'soon' ? `Opens ${fmtDateTime(c.saleStart)}` : 'Sales closed'}
+                      {st === 'open' ? 'Available' : st === 'soldout' ? 'Sold out' : st === 'soon' ? `Opens ${fmtDateTime(c.saleStart)}` : 'Sales closed'}
                     </span>
                     {c.saleEnd && st === 'open' && <span className="chip"><Clock size={12} aria-hidden /> Until {fmtDate(c.saleEnd)}</span>}
-                    <span className="chip">Max {c.maxPerOrder} per order</span>
                   </span>
                 </button>
               )

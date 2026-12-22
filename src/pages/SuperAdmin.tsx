@@ -313,10 +313,18 @@ function AllEvents() {
       {events.length === 0 ? <Empty title="No events" body="No events match that search yet." /> : (
         <div className="card table-wrap">
           <table className="data">
-            <thead><tr><th>Event</th><th>Organiser</th><th>Date</th><th>City</th><th>Categories</th><th>Orders</th><th>Revenue</th><th>Status</th></tr></thead>
+            <thead><tr><th>Event</th><th>Organiser</th><th>Date</th><th>City</th><th>Categories</th><th>Tickets sold / remaining / total</th><th>Orders</th><th>Revenue</th><th>Status</th></tr></thead>
             <tbody>
               {events.map((e) => {
                 const admin = state.admins.find((a) => a.id === e.adminId)
+                const cats = state.categories.filter((c) => c.eventId === e.id)
+                const totalQty = cats.reduce((n, c) => n + c.quantity, 0)
+                const reserved = state.orders
+                  .filter((o) => o.eventId === e.id && o.status !== 'rejected')
+                  .reduce((n, o) => n + o.quantity, 0)
+                const sold = state.orders
+                  .filter((o) => o.eventId === e.id && o.status === 'approved')
+                  .reduce((n, o) => n + o.quantity, 0)
                 return (
                   <tr key={e.id}>
                     <td><Link className="font-bold text-white hover:underline" to={`/event/${e.slug}`}>{e.title}</Link>
@@ -324,7 +332,8 @@ function AllEvents() {
                     <td>{admin ? `by ${presentedBy(admin)}` : '—'}</td>
                     <td>{fmtDate(e.startsAt)}</td>
                     <td>{e.city}</td>
-                    <td>{state.categories.filter((c) => c.eventId === e.id).length}</td>
+                    <td>{cats.length}</td>
+                    <td>{sold} / {Math.max(0, totalQty - reserved)} / {totalQty}</td>
                     <td>{state.orders.filter((o) => o.eventId === e.id).length}</td>
                     <td className="font-bold">{ngn(state.orders.filter((o) => o.eventId === e.id && o.status === 'approved').reduce((n, o) => n + o.total, 0))}</td>
                     <td><StatusPill status={e.status} /></td>

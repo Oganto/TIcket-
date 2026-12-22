@@ -331,7 +331,7 @@ function Categories({ adminId, event, saveCategory, deleteCategory }: {
                 <span>
                   <strong>{c.name}</strong> · {ngn(c.price)}
                   <span className="block text-xs text-[#a1a1aa]">
-                    {sold}/{c.quantity} sold or reserved · max {c.maxPerOrder}/order
+                    {sold} sold/reserved · {Math.max(0, c.quantity - sold)} remaining of {c.quantity} total · max {c.maxPerOrder}/order
                     {c.saleEnd ? ` · sales end ${fmtDate(c.saleEnd)}` : ''}
                   </span>
                 </span>
@@ -514,15 +514,19 @@ function Reports({ adminId }: { adminId: string }) {
           <h2 className="text-lg font-extrabold">Sales by category</h2>
           <div className="table-wrap mt-3">
             <table className="data !min-w-0">
-              <thead><tr><th>Category</th><th>Event</th><th>Sold</th><th>Revenue</th></tr></thead>
+              <thead><tr><th>Category</th><th>Event</th><th>Sold / Remaining / Total</th><th>Revenue</th></tr></thead>
               <tbody>
                 {myCats.map((c) => {
                   const rows = approved.filter((o) => o.categoryId === c.id)
+                  const sold = rows.reduce((n, o) => n + o.quantity, 0)
+                  const reserved = state.orders
+                    .filter((o) => o.categoryId === c.id && o.status !== 'rejected')
+                    .reduce((n, o) => n + o.quantity, 0)
                   return (
                     <tr key={c.id}>
                       <td className="font-semibold">{c.name}</td>
                       <td>{state.events.find((e) => e.id === c.eventId)?.title ?? '—'}</td>
-                      <td>{rows.reduce((n, o) => n + o.quantity, 0)}/{c.quantity}</td>
+                      <td>{sold} / {Math.max(0, c.quantity - reserved)} / {c.quantity}</td>
                       <td className="font-bold">{ngn(rows.reduce((n, o) => n + o.total, 0))}</td>
                     </tr>
                   )

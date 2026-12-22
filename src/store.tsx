@@ -652,11 +652,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (cat.saleStart && now < new Date(cat.saleStart).getTime()) throw new Error('Sales have not opened for this category yet.')
     if (cat.saleEnd && now > new Date(cat.saleEnd).getTime()) throw new Error('Sales have closed for this category.')
     if (input.quantity < 1 || input.quantity > cat.maxPerOrder)
-      throw new Error(`You can buy between 1 and ${cat.maxPerOrder} of this category per order.`)
+      throw new Error('That quantity is not available for this category. Please reduce the number of tickets and try again.')
     const sold = s.orders
       .filter((o) => o.categoryId === cat.id && o.status !== 'rejected')
       .reduce((n, o) => n + o.quantity, 0)
-    if (sold + input.quantity > cat.quantity) throw new Error('Not enough tickets left in this category.')
+    if (sold + input.quantity > cat.quantity) throw new Error('That quantity is not available for this category. Please reduce the number of tickets and try again.')
     if (!input.customerName.trim()) throw new Error('Enter your full name.')
     if (!/^\S+@\S+\.\S+$/.test(input.customerEmail)) throw new Error('Enter a valid email address.')
     if (input.customerPhone.replace(/\D/g, '').length < 10) throw new Error('Enter a valid phone number.')
