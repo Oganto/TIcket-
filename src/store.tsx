@@ -9,6 +9,58 @@ import { RESERVED_SLUGS, fileToDataUrl, orderReference, slugify, ticketCode, uid
 
 const LS_KEY = 'thetakeover-platform-v2'
 
+export interface EmailSearchResult {
+  user: AdminUser | null
+  searchedEmail: string
+  matchedEmail: string | null
+  isTypoMatch: boolean
+  suggestionEmail: string | null
+}
+
+// Common email-domain typos -> the domain people usually mean. Used only when
+// an exact promote-search finds nothing: we then also try the corrected
+// spelling (typed gamil.com, account is gmail.com) and the typo spellings
+// (typed gmail.com, account was registered as gamil.com), and surface any
+// match with a warning instead of a bare "no account".
+const DOMAIN_TYPOS: Record<string, string[]> = {
+  'gmail.com': ['gamil.com', 'gmial.com', 'gmal.com', 'gmai.com', 'gnail.com', 'gmaill.com', 'gmail.co', 'gmail.con', 'gmail.cm', 'gmail.comm'],
+  'yahoo.com': ['yaho.com', 'yahooo.com', 'yhaoo.com', 'yahoo.co', 'yahoo.con'],
+  'hotmail.com': ['hotmial.com', 'hotmal.com', 'hotmaill.com', 'hotmail.co', 'hotmail.con'],
+  'outlook.com': ['outlok.com', 'outllook.com', 'outlook.co', 'outlook.con'],
+  'icloud.com': ['icoud.com', 'icloud.co', 'icloud.con'],
+}
+
+function emailTypoCandidates(email: string): { candidates: string[]; suggestion: string | null } {
+  const at = email.lastIndexOf('@')
+  if (at < 1) return { candidates: [], suggestion: null }
+  const local = email.slice(0, at)
+  const domain = email.slice(at + 1)
+  const candidates: string[] = []
+  let suggestion: string | null = null
+  const add = (d: string) => {
+    const candidate = `${local}@${d}`
+    if (d !== domain && !candidates.includes(candidate)) candidates.push(candidate)
+  }
+  for (const [canonical, typos] of Object.entries(DOMAIN_TYPOS)) {
+    if (typos.includes(domain)) {
+      // Typed a typo domain: the account is probably under the correct one.
+      suggestion = `${local}@${canonical}`
+      add(canonical)
+    }
+    if (domain === canonical) {
+      // Typed the correct domain: the account may have registered with a typo.
+      typos.forEach(add)
+    }
+  }
+  // Generic TLD slips for any other domain, e.g. example.con -> example.com.
+  const tldFix = domain.replace(/\.(con|cm|cmo|comm|om)$/, '.com').replace(/\.(ney|nt)$/, '.net')
+  if (tldFix !== domain) {
+    suggestion = suggestion ?? `${local}@${tldFix}`
+    add(tldFix)
+  }
+  return { candidates, suggestion }
+}
+
 export interface AdminInput {
   displayName: string; username: string; email: string; slug: string; bio: string
   logoUrl: string; brandName: string
@@ -32,7 +84,7 @@ interface StoreApi {
   registerCustomer: (input: { name: string; email: string; password: string }) => Promise<{ error: string | null; ready: boolean }>
   logout: () => Promise<void>
   saveAdmin: (input: AdminInput, id?: string) => Promise<string | null>
-  searchUserByEmail: (email: string) => Promise<AdminUser | null>
+  searchUserByEmail: (email: string) => Promise<EmailSearchResult>
   promoteToAdmin: (email: string) => Promise<{ error: string | null; user: AdminUser | null }>
   demoteAdmin: (id: string) => Promise<string | null>
   ensureOrganiserRow: () => Promise<void>
@@ -429,20 +481,36 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const searchUserByEmail: StoreApi['searchUserByEmail'] = async (rawEmail) => {
     const email = rawEmail.trim().toLowerCase()
-    if (!email) return null
-    if (supabase) {
-      const { data: profile } = await supabase.from('profiles').select('*').ilike('email', email).maybeSingle()
-      if (!profile) return null
-      const { data: adminRow } = await supabase.from('admins').select('*').eq('id', profile.id).maybeSingle()
-      return mapAdmin(profile, adminRow ?? undefined)
+    const empty: EmailSearchResult = { user: null, searchedEmail: email, matchedEmail: null, isTypoMatch: false, suggestionEmail: null }
+    if (!email) return empty
+    const lookupExact = async (candidate: string): Promise<AdminUser | null> => {
+      if (supabase) {
+        // Escape ilike wildcards so _ / % in an email cannot match other accounts.
+        const pattern = candidate.replace(/[\\%_]/g, (ch) => `\\${ch}`)
+        const { data: profile } = await supabase.from('profiles').select('*').ilike('email', pattern).maybeSingle()
+        if (!profile) return null
+        const { data: adminRow } = await supabase.from('admins').select('*').eq('id', profile.id).maybeSingle()
+        return mapAdmin(profile, adminRow ?? undefined)
+      }
+      return stateRef.current.admins.find((a) => a.email.toLowerCase() === candidate) ?? null
     }
-    return stateRef.current.admins.find((a) => a.email.toLowerCase() === email) ?? null
+    const exact = await lookupExact(email)
+    if (exact) return { user: exact, searchedEmail: email, matchedEmail: exact.email, isTypoMatch: false, suggestionEmail: null }
+    // No exact account: try common domain-typo spellings before giving up,
+    // so a gamil.com/gmail.com mix-up shows the real account with a warning
+    // instead of wrongly saying the user never signed up.
+    const { candidates, suggestion } = emailTypoCandidates(email)
+    for (const candidate of candidates) {
+      const user = await lookupExact(candidate)
+      if (user) return { user, searchedEmail: email, matchedEmail: user.email, isTypoMatch: true, suggestionEmail: suggestion }
+    }
+    return { ...empty, suggestionEmail: suggestion }
   }
 
   const promoteToAdmin: StoreApi['promoteToAdmin'] = async (rawEmail) => {
     const email = rawEmail.trim().toLowerCase()
     if (!/^\S+@\S+\.\S+$/.test(email)) return { error: 'Enter the email address they signed up with.', user: null }
-    const found = await searchUserByEmail(email)
+    const { user: found } = await searchUserByEmail(email)
     if (!found) return { error: 'No account with that email. This user must sign up first, then you can promote them.', user: null }
     if (found.role === 'super_admin') return { error: 'That account is already the Super Admin.', user: found }
     if (found.role === 'admin') return { error: 'That user is already an admin.', user: found }

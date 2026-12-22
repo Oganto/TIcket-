@@ -152,13 +152,18 @@ function Admins() {
   const search = async (e: FormEvent) => {
     e.preventDefault()
     setSearching(true); setSearchMsg(''); setFound(null)
-    const user = await searchUserByEmail(searchEmail)
+    const result = await searchUserByEmail(searchEmail)
     setSearching(false)
-    if (!user) {
-      setSearchMsg('No account with that email. This user must sign up first — then search their email here and promote them.')
+    if (!result.user) {
+      setSearchMsg(result.suggestionEmail
+        ? `No account with ${result.searchedEmail}. Did you mean ${result.suggestionEmail}? Check the spelling — the user must sign up first, then search the exact email they used.`
+        : 'No account with that email. This user must sign up first — then search their email here and promote them.')
       return
     }
-    setFound(user)
+    if (result.isTypoMatch) {
+      setSearchMsg(`No account with ${result.searchedEmail}, but found ${result.matchedEmail} — the email spelling differs. Check it is the same person before promoting.`)
+    }
+    setFound(result.user)
   }
 
   const promote = async () => {
