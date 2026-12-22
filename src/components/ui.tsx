@@ -8,20 +8,25 @@ import type { EventItem } from '../types'
 import { fmtDate, fmtTime, initials, ngn, presentedBy } from '../utils'
 
 /** Organiser logo / profile picture, falling back to initials. */
-export function Avatar({ name, logoUrl, size = 44, rounded = 'full', className = '' }: {
-  name: string; logoUrl?: string; size?: number; rounded?: 'full' | 'xl'; className?: string
+export function Avatar({ name, logoUrl, size = 44, width, rounded = 'xl', className = '' }: {
+  name: string; logoUrl?: string; size?: number; width?: number; rounded?: 'full' | 'xl'; className?: string
 }) {
   const radius = rounded === 'full' ? 'rounded-full' : 'rounded-2xl'
+  const tileWidth = width ?? size
   if (logoUrl) {
+    // Logos are never cropped: object-contain inside a white tile with padding,
+    // so dark/wide logos stay fully visible and legible on the black theme.
     return (
-      <img src={logoUrl} alt={`${name} logo`} width={size} height={size}
-        className={`${radius} shrink-0 border border-white/10 bg-white object-cover ${className}`}
-        style={{ width: size, height: size }} loading="lazy" />
+      <span className={`${radius} inline-flex shrink-0 items-center justify-center overflow-hidden border border-white/20 bg-white shadow-[0_2px_14px_rgba(0,0,0,.45)] ${className}`}
+        style={{ width: tileWidth, height: size, padding: Math.max(3, Math.round(size * 0.09)) }}>
+        <img src={logoUrl} alt={`${name} logo`} width={tileWidth} height={size}
+          className="h-full w-full object-contain" loading="lazy" />
+      </span>
     )
   }
   return (
-    <span aria-hidden className={`${radius} flex shrink-0 items-center justify-center bg-[rgba(15,191,95,.14)] font-extrabold text-[#0fbf5f] ${className}`}
-      style={{ width: size, height: size, fontSize: Math.max(11, Math.round(size * 0.36)) }}>
+    <span aria-hidden className={`${radius} flex shrink-0 items-center justify-center border border-white/10 bg-[rgba(15,191,95,.14)] font-extrabold text-[#0fbf5f] ${className}`}
+      style={{ width: tileWidth, height: size, fontSize: Math.max(11, Math.round(size * 0.36)) }}>
       {initials(name)}
     </span>
   )
@@ -49,11 +54,11 @@ export function LogoUpload({ value, onChange, name, label = 'Logo / profile pict
           finally { setBusy(false) }
         }} />
       <div className="flex items-center gap-4 rounded-2xl border border-white/10 bg-[#141414] p-4">
-        <Avatar name={name || 'Organiser'} logoUrl={value} size={64} rounded="xl" />
+        <Avatar name={name || 'Organiser'} logoUrl={value} size={76} width={120} rounded="xl" />
         <div className="min-w-0">
           <p className="text-sm font-semibold text-white">{value ? 'Logo set' : 'No logo yet'}</p>
           <p className="mt-0.5 text-xs leading-relaxed text-[#a1a1aa]">
-            People will recognise you by this on your page, event cards and checkout. Square image works best, up to 5MB.
+            People will recognise you by this on your page, event cards and checkout. Wide or square logos both fit — the full logo is shown, never cropped. Up to 5MB.
           </p>
           <div className="mt-2.5 flex flex-wrap gap-2">
             <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => ref.current?.click()}>
@@ -122,9 +127,9 @@ export function Header() {
                 {currentUser.role === 'super_admin' ? <ShieldCheck size={16} aria-hidden /> : currentUser.role === 'admin' ? <LayoutDashboard size={16} aria-hidden /> : <Ticket size={16} aria-hidden />}
                 {currentUser.role === 'customer' ? 'My Tickets' : 'Dashboard'}
               </button>
-              <button className="icon-btn" aria-label={`Account: ${currentUser.displayName}. Open ${currentUser.role === 'customer' ? 'My Tickets' : 'dashboard'}`} title={currentUser.displayName}
+              <button className="icon-btn !h-11 !w-auto !rounded-2xl px-1" aria-label={`Account: ${currentUser.displayName}. Open ${currentUser.role === 'customer' ? 'My Tickets' : 'dashboard'}`} title={currentUser.displayName}
                 onClick={() => navigate(dash)}>
-                <Avatar name={currentUser.displayName} logoUrl={currentUser.logoUrl} size={34} />
+                <Avatar name={currentUser.displayName} logoUrl={currentUser.logoUrl} size={38} width={56} rounded="xl" />
               </button>
             </>
           ) : (
@@ -295,12 +300,12 @@ export function EventCard({ ev, wide = false }: { ev: EventItem; wide?: boolean 
             <MapPin size={15} className="shrink-0 text-[#0fbf5f]" aria-hidden />
             <span className="truncate">{ev.venue}, {ev.city}</span>
           </p>
-          <div className="mt-3.5 flex items-center justify-between gap-2">
+          <div className="mt-4 flex items-center justify-between gap-3 border-t border-white/10 pt-4">
             {from !== null
-              ? <p className="text-[15px] font-semibold text-white">From {ngn(from)}</p>
-              : <p className="text-[15px] font-semibold text-[#a1a1aa]">Tickets soon</p>}
-            <p className="flex min-w-0 items-center gap-1.5 truncate text-xs font-medium text-[#8b8b93]">
-              {admin && <Avatar name={admin.displayName} logoUrl={admin.logoUrl} size={18} />}
+              ? <p className="shrink-0 text-[15px] font-semibold text-white">From {ngn(from)}</p>
+              : <p className="shrink-0 text-[15px] font-semibold text-[#a1a1aa]">Tickets soon</p>}
+            <p className="flex min-w-0 items-center gap-2.5 text-sm font-semibold text-[#d4d4d8]">
+              {admin && <Avatar name={admin.displayName} logoUrl={admin.logoUrl} size={44} width={68} rounded="xl" />}
               <span className="truncate">by {presentedBy(admin) || 'Organiser'}</span>
             </p>
           </div>

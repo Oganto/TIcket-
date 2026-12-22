@@ -33,10 +33,10 @@ export function MyTicketsPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="flex items-center gap-4">
-            <button type="button" className="rounded-full" disabled={avatarBusy}
+            <button type="button" className="rounded-2xl" disabled={avatarBusy}
               aria-label="Change your profile picture" title="Change profile picture"
               onClick={() => avatarRef.current?.click()}>
-              <Avatar name={me.displayName} logoUrl={me.logoUrl} size={64} />
+              <Avatar name={me.displayName} logoUrl={me.logoUrl} size={72} width={96} rounded="xl" />
             </button>
             <input ref={avatarRef} type="file" accept="image/*" className="sr-only" aria-label="Upload profile picture"
               onChange={async (e) => {
@@ -83,7 +83,9 @@ export function MyTicketsPage() {
             return (
               <section key={o.id} className="card p-6" aria-label={`Order ${o.reference}`}>
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
+                  <div className="flex min-w-0 items-start gap-4">
+                    {admin && <Avatar name={admin.displayName} logoUrl={admin.logoUrl} size={52} width={80} rounded="xl" />}
+                    <div className="min-w-0">
                     <p className="label">Order {o.reference}</p>
                     <h2 className="text-xl font-extrabold text-white">{ev?.title ?? 'Event'}</h2>
                     <p className="mt-1 text-sm text-[#a1a1aa]">
@@ -95,6 +97,7 @@ export function MyTicketsPage() {
                         <span className="flex items-center gap-1.5"><MapPin size={14} className="text-[#0fbf5f]" aria-hidden /> {ev.venue}, {ev.city}</span>
                       </p>
                     )}
+                    </div>
                   </div>
                   <StatusPill status={o.status} />
                 </div>

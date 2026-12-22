@@ -63,7 +63,7 @@ function Overview({ adminId }: { adminId: string }) {
     <div className="space-y-6">
       <div className="card flex flex-wrap items-center justify-between gap-3 p-5">
         <div className="flex items-center gap-4">
-          <Avatar name={me.displayName} logoUrl={me.logoUrl} size={56} rounded="xl" />
+          <Avatar name={me.displayName} logoUrl={me.logoUrl} size={72} width={108} rounded="xl" />
           <div>
           <p className="label !mb-1">Your public page{me.brandName ? ` · by ${me.brandName}` : ''}</p>
           <p className="font-extrabold">thetakeover.fun/{me.slug}</p>

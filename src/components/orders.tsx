@@ -72,7 +72,7 @@ export function OrdersTable({ orders, showAdmin = false }: { orders: Order[]; sh
                   {showAdmin && (
                     <td>{admin ? (
                       <span className="flex items-center gap-2">
-                        <Avatar name={admin.displayName} logoUrl={admin.logoUrl} size={28} rounded="xl" />
+                        <Avatar name={admin.displayName} logoUrl={admin.logoUrl} size={42} width={64} rounded="xl" />
                         <span>by {presentedBy(admin)}</span>
                       </span>
                     ) : '—'}</td>

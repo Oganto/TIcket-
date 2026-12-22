@@ -87,7 +87,7 @@ function Overview() {
                 {admins.map((a) => (
                   <tr key={a.id}>
                     <td><span className="flex items-center gap-2.5">
-                      <Avatar name={a.displayName} logoUrl={a.logoUrl} size={32} rounded="xl" />
+                      <Avatar name={a.displayName} logoUrl={a.logoUrl} size={46} width={68} rounded="xl" />
                       <span><Link className="font-bold text-white hover:underline" to={`/${a.slug}`}>{a.displayName}</Link>
                       <span className="block text-xs text-[#a1a1aa]">{a.brandName ? `by ${a.brandName} · ` : ''}/{a.slug}</span></span>
                     </span></td>
@@ -192,7 +192,7 @@ function Admins() {
         {found && (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#141414] p-4">
             <div className="flex items-center gap-3">
-              <Avatar name={found.displayName} logoUrl={found.logoUrl} size={44} rounded="xl" />
+              <Avatar name={found.displayName} logoUrl={found.logoUrl} size={58} width={88} rounded="xl" />
               <div>
                 <p className="font-extrabold">{found.displayName}</p>
                 <p className="text-sm text-[#a1a1aa]">{found.email} · current role: <strong className="text-white">{found.role === 'super_admin' ? 'Super Admin' : found.role}</strong></p>
@@ -217,7 +217,7 @@ function Admins() {
             <article key={a.id} className="card p-6">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <Avatar name={a.displayName} logoUrl={a.logoUrl} size={48} rounded="xl" />
+                  <Avatar name={a.displayName} logoUrl={a.logoUrl} size={66} width={100} rounded="xl" />
                   <div>
                     <h3 className="font-extrabold">{a.displayName}</h3>
                     {a.brandName && <p className="text-sm font-bold text-[#0fbf5f]">by {a.brandName}</p>}

@@ -165,11 +165,13 @@ export function HomePage() {
                 {featured.map((ev) => {
                   const cats = state.categories.filter((c) => c.eventId === ev.id)
                   const from = cats.length ? Math.min(...cats.map((c) => c.price)) : null
+                  const admin = state.admins.find((a) => a.id === ev.adminId)
                   return (
                     <article key={ev.id} className="group relative w-[88vw] max-w-[640px] shrink-0 snap-start overflow-hidden rounded-2xl border border-white/10 bg-[#111113] sm:w-[600px]">
                       <Link to={`/event/${ev.slug}`} className="block" aria-label={ev.title}>
                         <EventCover ev={ev} className="aspect-[16/9]" />
                         <span className="absolute left-4 top-4 rounded-full bg-[#0fbf5f] px-3 py-1 text-xs font-extrabold uppercase tracking-wide text-[#04150a]">Featured</span>
+                        {admin && <span className="absolute right-4 top-4"><Avatar name={admin.displayName} logoUrl={admin.logoUrl} size={48} width={76} rounded="xl" /></span>}
                         <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/92 via-black/55 to-transparent p-5 pt-16">
                           <h3 className="text-2xl font-extrabold tracking-tight text-white transition group-hover:text-[#0fbf5f]">{ev.title}</h3>
                           <p className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-[#d4d4d8]">
@@ -229,11 +231,11 @@ export function HomePage() {
               const count = published.filter((e) => e.adminId === a.id).length
               return (
                 <Link key={a.id} to={`/${a.slug}`}
-                  className={`event-row group flex items-center gap-4 px-5 py-5 ${i > 0 ? 'border-t border-white/8' : ''}`}>
-                  <Avatar name={a.displayName} logoUrl={a.logoUrl} size={48} rounded="xl" />
+                  className={`event-row group flex items-center gap-4 px-4 py-5 sm:gap-5 sm:px-6 ${i > 0 ? 'border-t border-white/8' : ''}`}>
+                  <Avatar name={a.displayName} logoUrl={a.logoUrl} size={80} width={118} rounded="xl" className="max-w-[36vw]" />
                   <span className="min-w-0 flex-1">
-                    <span className="row-title block truncate text-lg font-bold text-white transition">{a.displayName}</span>
-                    <span className="mt-0.5 block truncate text-sm text-[#a1a1aa]">
+                    <span className="row-title block truncate text-xl font-bold text-white transition">{a.displayName}</span>
+                    <span className="mt-1 block text-[15px] leading-snug text-[#c9c9d1]">
                       {a.brandName ? <>by {a.brandName} · </> : null}thetakeover.fun/{a.slug} · {count} live event{count === 1 ? '' : 's'}
                     </span>
                   </span>
@@ -263,7 +265,7 @@ export function AdminPage() {
     <div className="py-10">
       <section className="overflow-hidden rounded-2xl border border-white/10">
         <div className="poster-pattern p-8 text-white sm:p-12">
-          <Avatar name={admin.displayName} logoUrl={admin.logoUrl} size={80} rounded="xl" />
+          <Avatar name={admin.displayName} logoUrl={admin.logoUrl} size={112} width={172} rounded="xl" className="max-w-[72vw]" />
           <h1 className="mt-4 text-4xl font-extrabold tracking-tight sm:text-5xl">{admin.displayName}</h1>
           {admin.brandName && (
             <p className="mt-1.5 text-lg font-bold text-[#0fbf5f]">by {admin.brandName}</p>
@@ -431,8 +433,8 @@ export function EventPage() {
           <p className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-medium text-[#d4d4d8]">
             <span className="flex items-center gap-1.5"><MapPin size={15} className="text-[#0fbf5f]" aria-hidden /> {ev.venue}, {ev.city}</span>
             {admin && (
-              <Link to={`/${admin.slug}`} className="flex items-center gap-2 transition hover:text-[#0fbf5f]">
-                <Avatar name={admin.displayName} logoUrl={admin.logoUrl} size={24} />
+              <Link to={`/${admin.slug}`} className="flex items-center gap-2.5 text-[15px] font-bold text-white transition hover:text-[#0fbf5f]">
+                <Avatar name={admin.displayName} logoUrl={admin.logoUrl} size={52} width={80} rounded="xl" />
                 <span>by {presentedBy(admin)}</span>
                 <BadgeCheck size={15} className="text-[#0fbf5f]" aria-hidden />
               </Link>
@@ -529,9 +531,9 @@ export function EventPage() {
                 </div>
 
                 <div className="mt-6 rounded-2xl border border-white/15 bg-[#141414] p-4">
-                  <h3 className="flex items-center gap-2 font-extrabold">
+                  <h3 className="flex items-center gap-3 text-lg font-extrabold">
                     {admin
-                      ? <Avatar name={admin.displayName} logoUrl={admin.logoUrl} size={28} rounded="xl" />
+                      ? <Avatar name={admin.displayName} logoUrl={admin.logoUrl} size={56} width={86} rounded="xl" />
                       : <Landmark size={18} className="text-white" aria-hidden />}
                     Pay by bank transfer
                   </h3>
