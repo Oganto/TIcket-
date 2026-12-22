@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { BrowserQRCodeReader, type IScannerControls } from '@zxing/browser'
-import { Camera, CameraOff, CheckCircle2, Keyboard, ScanLine, XCircle } from 'lucide-react'
+import { AlertTriangle, Camera, CameraOff, CheckCircle2, Keyboard, ScanLine, XCircle } from 'lucide-react'
 import { useStore } from '../store'
 import type { CheckInResult } from '../types'
 import { Field } from '../components/ui'
+import { fmtDateTime } from '../utils'
 
 export default function Scanner({ adminId }: { adminId: string }) {
   const { state, checkIn, toast } = useStore()
@@ -32,8 +33,12 @@ export default function Scanner({ adminId }: { adminId: string }) {
       const res = await checkIn(code, { adminId, eventId: eventId || undefined })
       setResult(res)
       if (res.kind === 'valid') {
-        toast('Valid ticket — checked in.')
-        if (navigator.vibrate) navigator.vibrate(120)
+        toast('Valid — admit 1 person.')
+        if (navigator.vibrate) navigator.vibrate(150)
+      } else if (res.kind === 'already_used') {
+        toast('ALREADY USED — do not admit.', 'error')
+        // Long, unmistakable buzz for a duplicate QR at the gate.
+        if (navigator.vibrate) navigator.vibrate([300, 100, 300, 100, 300])
       } else {
         toast(res.message, 'error')
         if (navigator.vibrate) navigator.vibrate([80, 60, 80])
@@ -68,10 +73,17 @@ export default function Scanner({ adminId }: { adminId: string }) {
   }
 
   const resultStyle = result?.kind === 'valid'
-    ? 'bg-[rgba(15,191,95,.14)] text-white border-[rgba(15,191,95,.5)]'
-    : result?.kind === 'already_used' || result?.kind === 'unpaid'
-      ? 'bg-[#1a1a1a] text-[#e4e4e7] border-white/20'
-      : 'bg-[rgba(248,113,113,.12)] text-white border-[rgba(248,113,113,.45)]'
+    ? 'bg-[rgba(15,191,95,.16)] text-white border-[#0fbf5f]'
+    : result?.kind === 'already_used'
+      ? 'bg-[#450a0a] text-white border-[#ef4444] shadow-[0_0_0_2px_rgba(239,68,68,.45)]'
+      : result?.kind === 'unpaid'
+        ? 'bg-[#1a1a1a] text-[#e4e4e7] border-white/20'
+        : 'bg-[rgba(248,113,113,.12)] text-white border-[rgba(248,113,113,.45)]'
+  const resultHeading = result?.kind === 'valid'
+    ? 'ADMIT 1 PERSON'
+    : result?.kind === 'already_used'
+      ? 'ALREADY USED — DO NOT ADMIT'
+      : result?.kind.replace('_', ' ')
 
   return (
     <div className="grid gap-5 lg:grid-cols-2">
@@ -127,16 +139,38 @@ export default function Scanner({ adminId }: { adminId: string }) {
         </form>
 
         {result && (
-          <div className={`card border p-6 ${resultStyle}`} role="status" aria-live="polite">
+          <div className={`card border-2 p-6 ${resultStyle}`} role="alert" aria-live="assertive">
             <div className="flex items-start gap-3">
               {result.kind === 'valid'
-                ? <CheckCircle2 size={30} aria-hidden className="shrink-0" />
-                : <XCircle size={30} aria-hidden className="shrink-0" />}
-              <div>
-                <h3 className="text-xl font-extrabold capitalize">{result.kind.replace('_', ' ')}</h3>
+                ? <CheckCircle2 size={34} aria-hidden className="shrink-0 text-[#0fbf5f]" />
+                : result.kind === 'already_used'
+                  ? <AlertTriangle size={34} aria-hidden className="shrink-0 text-[#ef4444]" />
+                  : <XCircle size={30} aria-hidden className="shrink-0" />}
+              <div className="min-w-0">
+                <h3 className={`font-extrabold ${result.kind === 'valid' || result.kind === 'already_used' ? 'text-2xl tracking-tight' : 'text-xl capitalize'}`}>{resultHeading}</h3>
                 <p className="mt-1 leading-relaxed">{result.message}</p>
                 {'ticket' in result && result.ticket && (
-                  <p className="mt-2 font-mono text-sm font-bold">{result.ticket.code}</p>
+                  <p className="mt-3 font-mono text-base font-bold tracking-wide">{result.ticket.code}</p>
+                )}
+                {'details' in result && result.details && (
+                  <dl className="mt-3 space-y-1 text-sm">
+                    {result.details.eventTitle && <div className="flex gap-2"><dt className="shrink-0 font-semibold opacity-70">Event</dt><dd className="font-bold">{result.details.eventTitle}</dd></div>}
+                    {result.details.categoryName && <div className="flex gap-2"><dt className="shrink-0 font-semibold opacity-70">Ticket</dt><dd className="font-bold">{result.details.categoryName}</dd></div>}
+                    {result.details.customerName && <div className="flex gap-2"><dt className="shrink-0 font-semibold opacity-70">Customer</dt><dd className="font-bold">{result.details.customerName}</dd></div>}
+                    {result.kind === 'already_used' && result.details.checkedInAt && (
+                      <div className="flex gap-2"><dt className="shrink-0 font-semibold opacity-70">First checked in</dt><dd className="font-bold">{fmtDateTime(result.details.checkedInAt)}</dd></div>
+                    )}
+                  </dl>
+                )}
+                {result.kind === 'already_used' && (
+                  <p className="mt-3 rounded-xl bg-[#ef4444] px-3 py-2 text-sm font-extrabold text-white">
+                    Duplicate QR — one code admits one person, once. The first scan already entered.
+                  </p>
+                )}
+                {result.kind === 'valid' && (
+                  <p className="mt-3 rounded-xl bg-[#0fbf5f] px-3 py-2 text-sm font-extrabold text-black">
+                    This QR is now used. It cannot admit anyone else.
+                  </p>
                 )}
               </div>
             </div>

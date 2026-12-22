@@ -99,11 +99,14 @@ Deno.serve(async (req) => {
   )
   if (!sender) return json({ sent: false, reason: 'email_sender_not_configured' })
 
-  const [{ data: event }, { data: category }, { data: tickets }] = await Promise.all([
-    admin.from('events').select('title, starts_at, venue, city, slug').eq('id', order.event_id).maybeSingle(),
-    admin.from('ticket_categories').select('name').eq('id', order.category_id).maybeSingle(),
-    admin.from('tickets').select('code, status').eq('order_id', order.id).neq('status', 'void').order('created_at'),
-  ])
+  const [{ data: event }, { data: category }, { data: tickets }, { data: organiser }, { data: organiserProfile }] =
+    await Promise.all([
+      admin.from('events').select('title, starts_at, venue, city, slug').eq('id', order.event_id).maybeSingle(),
+      admin.from('ticket_categories').select('name').eq('id', order.category_id).maybeSingle(),
+      admin.from('tickets').select('code, status').eq('order_id', order.id).neq('status', 'void').order('created_at'),
+      admin.from('admins').select('brand_name, display_name, logo_url').eq('id', order.admin_id).maybeSingle(),
+      admin.from('profiles').select('brand_name, display_name, avatar_url').eq('id', order.admin_id).maybeSingle(),
+    ])
   if (!tickets?.length) return json({ sent: false, reason: 'no_tickets' }, 409)
 
   const attachments = []
@@ -116,40 +119,150 @@ Deno.serve(async (req) => {
 
   const eventTitle = event?.title ?? 'Event'
   const categoryName = category?.name ?? 'Ticket'
-  const when = event?.starts_at
-    ? new Date(event.starts_at).toLocaleString('en-NG', { dateStyle: 'full', timeStyle: 'short' })
+  const brandName = (organiser?.brand_name || organiserProfile?.brand_name || '').trim()
+  const organiserName = brandName || (organiser?.display_name || organiserProfile?.display_name || '').trim()
+  const byline = organiserName ? `by ${organiserName}` : ''
+  const logoUrl = (organiser?.logo_url || organiserProfile?.avatar_url || '').trim()
+  const safeLogoUrl = /^https:\/\//i.test(logoUrl) ? logoUrl : ''
+  const customerName = String(order.customer_name ?? '').trim()
+  const firstName = customerName.split(/\s+/)[0] || 'there'
+  const startsAt = event?.starts_at ? new Date(event.starts_at) : null
+  const whenDate = startsAt && !isNaN(startsAt.getTime())
+    ? startsAt.toLocaleDateString('en-GB', {
+        weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Lagos',
+      })
     : ''
+  const whenTime = startsAt && !isNaN(startsAt.getTime())
+    ? startsAt.toLocaleTimeString('en-GB', {
+        hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Africa/Lagos',
+      })
+    : ''
+  const when = [whenDate, whenTime ? `${whenTime} (Africa/Lagos)` : ''].filter(Boolean).join(' · ')
   const venue = [event?.venue, event?.city].filter(Boolean).join(', ')
-  const subject = `Your QR ticket${tickets.length > 1 ? 's' : ''} — ${eventTitle}`
-  const codes = tickets
-    .map((t) => `<li style="font-family:monospace;font-weight:bold">${escapeHtml(t.code)}</li>`)
-    .join('')
-  const html = `
-    <div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;color:#111">
-      <h1 style="font-size:24px">Your ticket${tickets.length > 1 ? 's are' : ' is'} confirmed</h1>
-      <p>Hi ${escapeHtml(order.customer_name)}, your payment was approved. Here ${tickets.length > 1 ? 'are your QR tickets' : 'is your QR ticket'} for:</p>
-      <p style="font-size:18px"><strong>${escapeHtml(eventTitle)}</strong><br>
-      ${escapeHtml(when)}<br>${escapeHtml(venue)}<br>
-      ${escapeHtml(order.quantity)} × ${escapeHtml(categoryName)} · Order ${escapeHtml(order.reference)}</p>
-      <p>Ticket code${tickets.length > 1 ? 's' : ''}:</p>
-      <ul>${codes}</ul>
-      <p>Your QR code${tickets.length > 1 ? 's are' : ' is'} attached as PNG image${tickets.length > 1 ? 's' : ''} — show ${tickets.length > 1 ? 'each one' : 'it'} at the entrance. Each ticket admits one person, once.</p>
-      <p>You can also view your tickets anytime at
-        <a href="https://thetakeover.fun/my-tickets">thetakeover.fun/my-tickets</a>.</p>
-      <p style="color:#666">The Takeover · thetakeover.fun</p>
-    </div>`
+  const plural = tickets.length > 1
+  const subject = `Your ticket${plural ? 's are' : ' is'} confirmed — ${eventTitle}`
+  const preheader = `${eventTitle}${whenDate ? ` · ${whenDate}` : ''} — your QR code${plural ? 's are' : ' is'} attached. One QR admits one person, once.`
+  const e = escapeHtml
+
+  const detailRow = (label: string, value: string) => value
+    ? `<tr>
+        <td style="padding:10px 0;border-bottom:1px solid #26262b;font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:bold;letter-spacing:1.2px;text-transform:uppercase;color:#a1a1aa;vertical-align:top;width:34%;">${e(label)}</td>
+        <td style="padding:10px 0 10px 16px;border-bottom:1px solid #26262b;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.45;color:#ffffff;vertical-align:top;">${e(value)}</td>
+      </tr>`
+    : ''
+
+  const stubs = tickets.map((t, i) => `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 14px;border-collapse:separate;background-color:#111113;border:1px solid #2a2a30;border-radius:16px;">
+      <tr>
+        <td style="padding:18px 20px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+            <tr>
+              <td style="font-family:Arial,Helvetica,sans-serif;font-size:11px;font-weight:bold;letter-spacing:1.6px;text-transform:uppercase;color:#0fbf5f;">Ticket ${i + 1} of ${tickets.length} · Admits 1 person</td>
+              <td align="right" style="font-family:Arial,Helvetica,sans-serif;font-size:11px;font-weight:bold;letter-spacing:1.2px;text-transform:uppercase;color:#a1a1aa;">Single use</td>
+            </tr>
+          </table>
+          <div style="margin-top:10px;font-family:'Courier New',Courier,monospace;font-size:24px;font-weight:bold;letter-spacing:1px;color:#ffffff;">${e(t.code)}</div>
+          <div style="margin-top:6px;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;color:#a1a1aa;">${e(categoryName)} · QR image attached: <span style="color:#ffffff;">${e(t.code)}.png</span></div>
+        </td>
+      </tr>
+      <tr><td style="border-top:2px dashed #2a2a30;padding:12px 20px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#a1a1aa;">Show this QR at the entrance. After the first scan it is marked used and cannot admit anyone else.</td></tr>
+    </table>`).join('')
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(subject)}</title></head>
+<body style="margin:0;padding:0;background-color:#050505;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">${e(preheader)}</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#050505;">
+    <tr><td align="center" style="padding:28px 14px;">
+      <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;border-collapse:separate;background-color:#0a0a0c;border:1px solid #26262b;border-radius:20px;overflow:hidden;">
+        <tr>
+          <td style="padding:24px 28px;border-bottom:1px solid #26262b;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+              <td style="font-family:Arial,Helvetica,sans-serif;">
+                <span style="display:inline-block;background-color:#0fbf5f;color:#000000;font-size:13px;font-weight:bold;padding:7px 10px;border-radius:8px;">&#127903;</span>
+                <span style="font-size:20px;font-weight:bold;color:#ffffff;vertical-align:middle;">&nbsp;The Takeover</span>
+                <div style="margin-top:4px;font-size:12px;color:#a1a1aa;">thetakeover.fun</div>
+              </td>
+              <td align="right" style="font-family:Arial,Helvetica,sans-serif;">
+                <span style="display:inline-block;background-color:#0fbf5f;color:#000000;font-size:11px;font-weight:bold;letter-spacing:1.2px;text-transform:uppercase;padding:7px 12px;border-radius:999px;">&#10003; Confirmed</span>
+              </td>
+            </tr></table>
+          </td>
+        </tr>
+        <tr><td style="padding:30px 28px 8px;font-family:Arial,Helvetica,sans-serif;">
+          <h1 style="margin:0;font-size:30px;line-height:1.15;color:#ffffff;">You&rsquo;re in, ${e(firstName)}.</h1>
+          <p style="margin:14px 0 0;font-size:16px;line-height:1.6;color:#d4d4d8;">Your payment has been approved and your QR ticket${plural ? 's are' : ' is'} ready. Save this email — your QR code${plural ? 's are' : ' is'} attached as PNG image${plural ? 's' : ''}.</p>
+          ${safeLogoUrl ? `<div style="margin-top:20px;"><img src="${e(safeLogoUrl)}" alt="${e(organiserName)}" width="140" style="display:block;max-width:140px;height:auto;background-color:#ffffff;border-radius:12px;padding:8px;"></div>` : ''}
+          <h2 style="margin:24px 0 0;font-size:24px;line-height:1.25;color:#ffffff;">${e(eventTitle)}</h2>
+          ${byline ? `<p style="margin:6px 0 0;font-size:14px;font-weight:bold;color:#0fbf5f;">${e(byline)}</p>` : ''}
+        </td></tr>
+        <tr><td style="padding:14px 28px 6px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+            ${detailRow('Date & time', when)}
+            ${detailRow('Venue', venue)}
+            ${detailRow('Ticket', `${order.quantity} × ${categoryName}`)}
+            ${detailRow('Order', String(order.reference ?? ''))}
+            ${detailRow('Name', customerName)}
+          </table>
+        </td></tr>
+        <tr><td style="padding:22px 28px 4px;font-family:Arial,Helvetica,sans-serif;">
+          <h3 style="margin:0 0 14px;font-size:13px;letter-spacing:1.6px;text-transform:uppercase;color:#a1a1aa;">Your QR ticket${plural ? 's' : ''}</h3>
+          ${stubs}
+        </td></tr>
+        <tr><td style="padding:10px 28px 4px;font-family:Arial,Helvetica,sans-serif;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#111113;border:1px solid #2a2a30;border-radius:16px;">
+            <tr><td style="padding:18px 20px;">
+              <div style="font-size:15px;font-weight:bold;color:#ffffff;">Before you arrive</div>
+              <ul style="margin:10px 0 0;padding-left:18px;font-size:14px;line-height:1.65;color:#d4d4d8;">
+                <li>Save or screenshot your QR code${plural ? 's' : ''} now, in case network is poor at the gate.</li>
+                <li>Arrive early and turn your screen brightness all the way up for scanning.</li>
+                <li><strong style="color:#ffffff;">1 QR = 1 person, once.</strong> The first scan wins — after that, the code is flagged as already used.</li>
+                <li>Do not share your QR screenshot with anyone. If someone else scans it first, you will not be admitted with the same code.</li>
+              </ul>
+            </td></tr>
+          </table>
+        </td></tr>
+        <tr><td align="center" style="padding:24px 28px 8px;font-family:Arial,Helvetica,sans-serif;">
+          <a href="https://thetakeover.fun/my-tickets" style="display:inline-block;background-color:#0fbf5f;color:#000000;font-size:15px;font-weight:bold;text-decoration:none;padding:14px 28px;border-radius:999px;">View My Tickets</a>
+          <p style="margin:14px 0 0;font-size:13px;line-height:1.6;color:#a1a1aa;">You can also open your tickets anytime at <a href="https://thetakeover.fun/my-tickets" style="color:#0fbf5f;">thetakeover.fun/my-tickets</a>.</p>
+        </td></tr>
+        <tr><td style="padding:22px 28px 28px;border-top:1px solid #26262b;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.65;color:#a1a1aa;">
+          Need help with this order? Reply to this email or contact the organiser through <a href="https://thetakeover.fun" style="color:#0fbf5f;">thetakeover.fun</a> and quote order <strong style="color:#ffffff;">${e(order.reference)}</strong>.<br>
+          The Takeover · One platform, many independent organisers.
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`
+
   const text = [
-    `Hi ${order.customer_name}, your payment was approved.`,
+    'THE TAKEOVER — TICKET CONFIRMED',
+    '',
+    `You're in, ${firstName}.`,
+    `Your payment has been approved and your QR ticket${plural ? 's are' : ' is'} ready. Your QR code${plural ? 's are' : ' is'} attached as PNG image${plural ? 's' : ''} — save this email.`,
     '',
     eventTitle,
-    when,
-    venue,
-    `${order.quantity} x ${categoryName} · Order ${order.reference}`,
+    byline,
+    when ? `Date & time: ${when}` : '',
+    venue ? `Venue: ${venue}` : '',
+    `Ticket: ${order.quantity} x ${categoryName}`,
+    `Order: ${order.reference}`,
+    customerName ? `Name: ${customerName}` : '',
     '',
-    `Ticket code${tickets.length > 1 ? 's' : ''}: ${tickets.map((t) => t.code).join(', ')}`,
-    `Your QR code${tickets.length > 1 ? 's are' : ' is'} attached as PNG image${tickets.length > 1 ? 's' : ''}. Show ${tickets.length > 1 ? 'each one' : 'it'} at the entrance. Each ticket admits one person, once.`,
+    `YOUR QR TICKET${plural ? 'S' : ''}`,
+    ...tickets.map((t, i) => `Ticket ${i + 1} of ${tickets.length} (admits 1 person, single use): ${t.code} — QR attached as ${t.code}.png`),
+    '',
+    'BEFORE YOU ARRIVE',
+    `- Save or screenshot your QR code${plural ? 's' : ''} now, in case network is poor at the gate.`,
+    '- Arrive early and turn your screen brightness all the way up for scanning.',
+    '- 1 QR = 1 person, once. The first scan wins — after that, the code is flagged as already used.',
+    '- Do not share your QR screenshot with anyone. If someone else scans it first, you will not be admitted with the same code.',
+    '',
     'View your tickets anytime: https://thetakeover.fun/my-tickets',
     '',
+    `Need help? Reply to this email or contact the organiser through thetakeover.fun and quote order ${order.reference}.`,
     'The Takeover · thetakeover.fun',
   ].filter((line, index, lines) => line || (index > 0 && lines[index - 1])).join('\n')
 

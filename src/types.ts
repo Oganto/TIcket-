@@ -104,10 +104,18 @@ export interface PlatformState {
   sessionUserId: string | null
 }
 
+export interface CheckInDetails {
+  eventTitle?: string
+  categoryName?: string
+  customerName?: string
+  /** First successful check-in time (ISO), for duplicate-scan alerts. */
+  checkedInAt?: string
+}
+
 export type CheckInResult =
-  | { kind: 'valid'; ticket: Ticket; message: string }
-  | { kind: 'already_used'; ticket?: Ticket; message: string }
-  | { kind: 'wrong_event'; ticket?: Ticket; message: string }
+  | { kind: 'valid'; ticket: Ticket; message: string; details?: CheckInDetails }
+  | { kind: 'already_used'; ticket?: Ticket; message: string; details?: CheckInDetails }
+  | { kind: 'wrong_event'; ticket?: Ticket; message: string; details?: CheckInDetails }
   | { kind: 'unpaid'; message: string }
   | { kind: 'not_found'; message: string }
   | { kind: 'invalid'; message: string }

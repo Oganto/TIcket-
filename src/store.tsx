@@ -816,8 +816,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const match = code.match(/TKT-[A-Z0-9]{4}-[A-Z0-9]{4}/)
     const lookup = match ? match[0] : code
 
+    // Always read the freshest ticket row in Supabase mode: local state can be
+    // stale at the gate, and a duplicate scan must show the first check-in.
     let ticket = stateRef.current.tickets.find((t) => t.code.toUpperCase() === lookup)
-    if (!ticket && supabase) {
+    if (supabase) {
       const { data } = await supabase.from('tickets').select('*').eq('code', lookup).maybeSingle()
       if (data) ticket = mapTicket(data)
     }
@@ -829,25 +831,67 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return { kind: 'invalid', message: `Order ${order.reference} was rejected. This is not a valid ticket.` }
       return { kind: 'not_found', message: 'Ticket not found. Check the code and try again.' }
     }
+
+    const enrich = async (t: Ticket) => {
+      const st = stateRef.current
+      let eventTitle = st.events.find((e) => e.id === t.eventId)?.title
+      let categoryName = st.categories.find((c) => c.id === t.categoryId)?.name
+      let customerName = st.orders.find((o) => o.id === t.orderId)?.customerName
+      if (supabase && (!eventTitle || !categoryName || !customerName)) {
+        const [ev, cat, ord] = await Promise.all([
+          eventTitle ? Promise.resolve(null) : supabase.from('events').select('title').eq('id', t.eventId).maybeSingle(),
+          categoryName ? Promise.resolve(null) : supabase.from('ticket_categories').select('name').eq('id', t.categoryId).maybeSingle(),
+          customerName ? Promise.resolve(null) : supabase.from('orders').select('customer_name').eq('id', t.orderId).maybeSingle(),
+        ])
+        eventTitle = eventTitle || ev?.data?.title || undefined
+        categoryName = categoryName || cat?.data?.name || undefined
+        customerName = customerName || ord?.data?.customer_name || undefined
+      }
+      return { eventTitle, categoryName, customerName, checkedInAt: t.checkedInAt || undefined }
+    }
+    const alreadyUsed = async (t: Ticket): Promise<CheckInResult> => ({
+      kind: 'already_used',
+      ticket: t,
+      details: await enrich(t),
+      message: `This QR code has already been used${t.checkedInAt ? ` — first checked in ${new Date(t.checkedInAt).toLocaleString('en-NG', { timeZone: 'Africa/Lagos' })}` : ''}. One QR admits one person, once. Do not admit again.`,
+    })
+
     if (ticket.adminId !== opts.adminId) {
       const me = stateRef.current.admins.find((a) => a.id === opts.adminId)
       if (me?.role !== 'super_admin')
-        return { kind: 'wrong_event', ticket, message: 'This ticket belongs to a different organiser.' }
+        return { kind: 'wrong_event', ticket, details: await enrich(ticket), message: 'This ticket belongs to a different organiser.' }
     }
     if (opts.eventId && ticket.eventId !== opts.eventId)
-      return { kind: 'wrong_event', ticket, message: 'Wrong event — this ticket is for a different event.' }
-    const order = stateRef.current.orders.find((o) => o.id === ticket!.orderId)
+      return { kind: 'wrong_event', ticket, details: await enrich(ticket), message: 'Wrong event — this ticket is for a different event.' }
+    let order = stateRef.current.orders.find((o) => o.id === ticket!.orderId)
+    if (!order && supabase) {
+      const { data } = await supabase.from('orders').select('*').eq('id', ticket.orderId).maybeSingle()
+      if (data) order = mapOrder(data)
+    }
     if (order && order.status !== 'approved')
       return { kind: 'unpaid', message: 'This ticket’s order has not been approved as paid.' }
     if (ticket.status === 'void') return { kind: 'invalid', message: 'This ticket has been voided.' }
-    if (ticket.status === 'used')
-      return { kind: 'already_used', ticket, message: `Already checked in${ticket.checkedInAt ? ` at ${new Date(ticket.checkedInAt).toLocaleString('en-NG')}` : ''}. Do not admit again.` }
+    if (ticket.status === 'used') return alreadyUsed(ticket)
 
     const usedAt = new Date().toISOString()
     if (supabase) {
-      const { error } = await supabase.from('tickets')
-        .update({ status: 'used', checked_in_at: usedAt }).eq('id', ticket.id).eq('status', 'valid')
+      // Atomic single-use claim: only the scan that flips valid -> used wins.
+      // .select() returns the updated row; 0 rows means another scan (or a
+      // screenshot of the same QR) got there first — flag it, never admit.
+      const { data: updated, error } = await supabase.from('tickets')
+        .update({ status: 'used', checked_in_at: usedAt })
+        .eq('id', ticket.id).eq('status', 'valid')
+        .select('*')
       if (error) return { kind: 'invalid', message: friendlyError(error.message, 'Check-in failed. Try again.') }
+      if (!updated?.length) {
+        const { data: fresh } = await supabase.from('tickets').select('*').eq('id', ticket.id).maybeSingle()
+        const freshTicket = fresh ? mapTicket(fresh) : ticket
+        await refresh()
+        if (freshTicket.status === 'used') return alreadyUsed(freshTicket)
+        if (freshTicket.status === 'void') return { kind: 'invalid', message: 'This ticket has been voided.' }
+        return { kind: 'invalid', message: 'Check-in could not be completed. Scan again.' }
+      }
+      ticket = mapTicket(updated[0])
       await supabase.from('checkins').insert({
         ticket_id: ticket.id, admin_id: ticket.adminId, event_id: ticket.eventId, scanned_by: opts.adminId,
       })
@@ -857,8 +901,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ...s,
         tickets: s.tickets.map((t) => (t.id === ticket!.id ? { ...t, status: 'used' as const, checkedInAt: usedAt } : t)),
       }))
+      ticket = { ...ticket, status: 'used', checkedInAt: usedAt }
     }
-    return { kind: 'valid', ticket: { ...ticket, status: 'used', checkedInAt: usedAt }, message: 'Valid ticket — checked in. Welcome in.' }
+    return {
+      kind: 'valid',
+      ticket,
+      details: await enrich(ticket),
+      message: 'Valid ticket — checked in. Admit 1 person.',
+    }
   }
 
   const saveSettings = async (patchObj: Partial<PlatformSettings>) => {
