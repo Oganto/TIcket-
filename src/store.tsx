@@ -731,11 +731,29 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // QR stays in the customer's account + order lookup either way.
       try {
         const { data, error: fnErr } = await supabase.functions.invoke('send-ticket-email', { body: { orderId: id } })
-        if (fnErr) return { emailed: false, emailNote: 'Email not sent (send-ticket-email function not deployed/configured). QR is in the customer account.' }
         if (data?.sent) return { emailed: true, emailNote: `QR ticket emailed to ${order.customerEmail}.` }
-        return { emailed: false, emailNote: 'Email not configured yet (BREVO_API_KEY + verified sender). QR is in the customer account.' }
-      } catch {
-        return { emailed: false, emailNote: 'Email not sent. QR is in the customer account.' }
+        // Surface the function's real reason instead of guessing: non-2xx
+        // responses land in fnErr.context (a Response), 200s in data.
+        let reason = typeof data?.reason === 'string' ? data.reason : ''
+        let provider = typeof data?.provider === 'string' ? data.provider : ''
+        if (fnErr) {
+          try {
+            const ctx = (fnErr as { context?: Response }).context
+            if (ctx) {
+              const body = await ctx.clone().json().catch(async () => ({ reason: (await ctx.clone().text()).slice(0, 160) }))
+              if (typeof body?.reason === 'string' && body.reason) reason = body.reason
+              else if (typeof body?.error === 'string' && body.error) reason = body.error
+              else if (typeof body?.message === 'string' && body.message) reason = body.message
+              if (typeof body?.provider === 'string' && body.provider) provider = body.provider
+            }
+          } catch { /* keep whatever reason we already have */ }
+          if (!reason) reason = fnErr.message || 'send-ticket-email function not deployed/configured'
+        }
+        const detail = [reason, provider ? `provider: ${provider}` : ''].filter(Boolean).join(', ')
+        return { emailed: false, emailNote: `Email not sent (${detail || 'unknown reason'}). QR is in the customer account.` }
+      } catch (e) {
+        const msg = e instanceof Error && e.message ? ` (${e.message})` : ''
+        return { emailed: false, emailNote: `Email not sent${msg}. QR is in the customer account.` }
       }
     }
     patch((s) => ({
